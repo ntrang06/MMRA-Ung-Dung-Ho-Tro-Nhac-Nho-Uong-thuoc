@@ -1,0 +1,669 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1"
+    >
+
+    <meta
+            name="description"
+            content="Hướng dẫn gửi yêu cầu xóa tài khoản và dữ liệu liên quan của ứng dụng MMRA."
+    >
+
+    <title>Yêu cầu xóa tài khoản – MMRA</title>
+
+    <style>
+        :root {
+            --primary: #0f5b51;
+            --primary-dark: #0a463e;
+            --background: #f5f8f7;
+            --text: #202124;
+            --muted: #666666;
+            --border: #dce8e4;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: var(--background);
+            color: var(--text);
+            font-family: Arial, Helvetica, sans-serif;
+            line-height: 1.8;
+        }
+
+        .container {
+            max-width: 840px;
+            margin: 32px auto;
+            padding: 32px;
+            background: #ffffff;
+            border: 1px solid var(--border);
+            border-radius: 18px;
+        }
+
+        nav {
+            margin-bottom: 26px;
+        }
+
+        h1 {
+            font-size: 26px;
+            color: var(--primary);
+            line-height: 1.4;
+        }
+
+        h2 {
+            font-size: 18px;
+            margin-top: 30px;
+        }
+
+        p,
+        li,
+        label {
+            font-size: 15px;
+        }
+
+        a {
+            color: var(--primary);
+        }
+
+        .notice {
+            margin: 20px 0;
+            background: #e7f2ef;
+            border-left: 4px solid var(--primary);
+            padding: 16px;
+            border-radius: 8px;
+        }
+
+        .warning {
+            background: #fff5e6;
+            border-left: 4px solid #c78316;
+            padding: 14px 16px;
+            border-radius: 8px;
+            margin-top: 16px;
+            font-size: 14px;
+        }
+
+        .form-card {
+            margin-top: 22px;
+            padding: 22px;
+            background: #f8faf9;
+            border: 1px solid var(--border);
+            border-radius: 14px;
+        }
+
+        label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 7px;
+        }
+
+        input,
+        textarea,
+        select {
+            display: block;
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #b8c9c3;
+            border-radius: 9px;
+            background: white;
+            font: inherit;
+            font-size: 15px;
+            color: var(--text);
+            margin-bottom: 18px;
+        }
+
+        textarea {
+            resize: vertical;
+            min-height: 105px;
+        }
+
+        button {
+            border: 0;
+            border-radius: 10px;
+            padding: 13px 20px;
+            font-size: 15px;
+            font-weight: bold;
+            background: var(--primary);
+            color: white;
+            cursor: pointer;
+        }
+
+        button:hover:not(:disabled) {
+            background: var(--primary-dark);
+        }
+
+        button:disabled {
+            background: #879995;
+            cursor: not-allowed;
+        }
+
+        .secondary {
+            margin-top: 12px;
+            background: #e4eeeb;
+            color: #174b42;
+        }
+
+        .secondary:hover:not(:disabled) {
+            background: #d3e4df;
+        }
+
+        .status {
+            margin-top: 14px;
+            font-size: 14px;
+        }
+
+        .status.error {
+            color: #a44518;
+        }
+
+        .status.success {
+            color: var(--primary);
+        }
+
+        ul,
+        ol {
+            padding-left: 25px;
+        }
+
+        li {
+            margin-bottom: 8px;
+        }
+
+        footer {
+            border-top: 1px solid var(--border);
+            margin-top: 34px;
+            padding-top: 18px;
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                margin: 0;
+                padding: 22px 18px;
+                border: 0;
+                border-radius: 0;
+            }
+
+            h1 {
+                font-size: 22px;
+            }
+
+            .form-card {
+                padding: 16px;
+            }
+
+            button {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<main class="container">
+
+    <nav aria-label="Điều hướng">
+        <a href="./index.html">
+            Trang chủ
+        </a>
+        &nbsp;/&nbsp;
+        Yêu cầu xóa tài khoản
+    </nav>
+
+    <h1>Yêu cầu xóa tài khoản MMRA</h1>
+
+    <p>
+        MMRA là ứng dụng hỗ trợ quản lý thuốc,
+        theo dõi lịch uống thuốc và nhắc nhở
+        người dùng.
+    </p>
+
+    <div class="notice">
+        Bạn có thể gửi yêu cầu xóa tài khoản
+        MMRA ngay trên trang này,
+        kể cả khi đã gỡ cài đặt ứng dụng.
+    </div>
+
+    <section>
+        <h2>1. Cách gửi yêu cầu</h2>
+
+        <ol>
+            <li>
+                Điền thông tin nhận diện tài khoản
+                vào biểu mẫu bên dưới.
+            </li>
+
+            <li>
+                Nhấn nút
+                <strong>Soạn email yêu cầu xóa</strong>.
+            </li>
+
+            <li>
+                Kiểm tra nội dung email được mở
+                trên thiết bị và nhấn
+                <strong>Gửi</strong>
+                trong ứng dụng email.
+            </li>
+
+            <li>
+                Nhóm hỗ trợ sẽ cần xác minh
+                quyền sở hữu tài khoản
+                trước khi thực hiện việc xóa.
+            </li>
+        </ol>
+
+        <p>
+            Không cung cấp mật khẩu, mã OTP,
+            mã truy cập hoặc giấy tờ tùy thân
+            trong biểu mẫu hay email ban đầu.
+        </p>
+    </section>
+
+    <section class="form-card">
+        <h2>Thông tin yêu cầu</h2>
+
+        <form id="deletionForm">
+
+            <label for="accountEmail">
+                Email dùng cho tài khoản MMRA
+                (nếu có)
+            </label>
+
+            <input
+                    id="accountEmail"
+                    name="accountEmail"
+                    type="email"
+                    autocomplete="email"
+                    placeholder="Nhập email tài khoản"
+                    maxlength="254"
+            >
+
+            <label for="loginMethod">
+                Phương thức đăng nhập
+            </label>
+
+            <select
+                    id="loginMethod"
+                    name="loginMethod"
+                    required
+            >
+                <option value="">
+                    Chọn phương thức đăng nhập
+                </option>
+
+                <option value="Email và mật khẩu">
+                    Email và mật khẩu
+                </option>
+
+                <option value="Tài khoản Google">
+                    Tài khoản Google
+                </option>
+
+                <option value="Số điện thoại">
+                    Số điện thoại
+                </option>
+
+                <option value="Khác hoặc không nhớ">
+                    Khác hoặc không nhớ
+                </option>
+            </select>
+
+            <label for="message">
+                Thông tin bổ sung (không bắt buộc)
+            </label>
+
+            <textarea
+                    id="message"
+                    name="message"
+                    maxlength="1000"
+                    placeholder="Ví dụ: Tôi đã gỡ ứng dụng và muốn yêu cầu xóa tài khoản."
+            ></textarea>
+
+            <button
+                    id="sendButton"
+                    type="submit"
+                    disabled
+            >
+                Soạn email yêu cầu xóa
+            </button>
+
+            <button
+                    id="copyButton"
+                    type="button"
+                    class="secondary"
+                    disabled
+            >
+                Sao chép nội dung yêu cầu
+            </button>
+
+            <p
+                    id="formStatus"
+                    class="status"
+                    role="status"
+                    aria-live="polite"
+            >
+                Đang kiểm tra cấu hình hỗ trợ...
+            </p>
+        </form>
+    </section>
+
+    <section>
+        <h2>2. Dữ liệu liên quan đến tài khoản</h2>
+
+        <p>
+            Trong quá trình xử lý yêu cầu,
+            MMRA cần rà soát các nhóm dữ liệu
+            gắn với tài khoản, bao gồm:
+        </p>
+
+        <ul>
+            <li>
+                Thông tin đăng nhập và hồ sơ.
+            </li>
+
+            <li>
+                Danh sách thuốc và lịch uống thuốc.
+            </li>
+
+            <li>
+                Lịch sử liều uống và nhắc nhở.
+            </li>
+
+            <li>
+                Quan hệ người uống thuốc,
+                người chăm sóc và lời mời.
+            </li>
+
+            <li>
+                Dữ liệu liên quan đến khôi phục
+                và bảo mật tài khoản.
+            </li>
+        </ul>
+
+        <p>
+            Việc xử lý dữ liệu chỉ được xác nhận
+            hoàn tất sau khi hệ thống và nhóm hỗ trợ
+            kiểm tra kết quả thực tế.
+        </p>
+
+        <p>
+            Nếu có dữ liệu cần tiếp tục lưu giữ
+            theo quy định pháp luật hoặc nghĩa vụ
+            hợp lệ, MMRA cần thông báo
+            về phạm vi và thời gian lưu giữ
+            khi áp dụng.
+        </p>
+    </section>
+
+    <section>
+        <h2>3. Bảo mật thông tin</h2>
+
+        <p>
+            Không gửi mật khẩu, mã OTP,
+            mã truy cập, thông tin bệnh án
+            hoặc giấy tờ tùy thân
+            qua email yêu cầu xóa tài khoản.
+        </p>
+
+        <p>
+            Gửi yêu cầu không đồng nghĩa
+            tài khoản được xóa ngay lập tức.
+            Yêu cầu cần được xác minh
+            và xử lý trước khi xác nhận hoàn thành.
+        </p>
+
+        <p>
+            Xem thêm:
+            <a href="./privacy-policy.html">
+                Chính sách quyền riêng tư MMRA
+            </a>.
+        </p>
+    </section>
+
+    <footer>
+        <p>
+            MMRA – Medication Management
+            and Reminder Assistant
+        </p>
+
+        <p id="supportContact"></p>
+
+        <a href="./index.html">
+            Quay về trang chủ
+        </a>
+    </footer>
+
+</main>
+
+<script src="./config.js"></script>
+
+<script>
+    (function () {
+        "use strict";
+
+        const config = window.MMRA_CONFIG || {};
+
+        const supportEmail = String(
+            config.supportEmail || ""
+        ).trim();
+
+        const isValidSupportEmail =
+            /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+                supportEmail
+            );
+
+        const form = document.getElementById(
+            "deletionForm"
+        );
+
+        const sendButton = document.getElementById(
+            "sendButton"
+        );
+
+        const copyButton = document.getElementById(
+            "copyButton"
+        );
+
+        const status = document.getElementById(
+            "formStatus"
+        );
+
+        const contact = document.getElementById(
+            "supportContact"
+        );
+
+        function setStatus(message, type) {
+            status.textContent = message;
+            status.className =
+                "status" + (type ? " " + type : "");
+        }
+
+        function buildRequest() {
+            const email = document.getElementById(
+                "accountEmail"
+            ).value.trim();
+
+            const method = document.getElementById(
+                "loginMethod"
+            ).value;
+
+            const message = document.getElementById(
+                "message"
+            ).value.trim();
+
+            if (email && !document.getElementById(
+                "accountEmail"
+            ).checkValidity()) {
+                throw new Error(
+                    "Email tài khoản chưa đúng định dạng."
+                );
+            }
+
+            if (!method) {
+                throw new Error(
+                    "Vui lòng chọn phương thức đăng nhập."
+                );
+            }
+
+            if (!email && method !== "Số điện thoại") {
+                throw new Error(
+                    "Vui lòng nhập email tài khoản " +
+                    "hoặc chọn phương thức đăng nhập " +
+                    "bằng số điện thoại."
+                );
+            }
+
+            const subject =
+                "Yeu cau xoa tai khoan MMRA";
+
+            const body = [
+                "Kinh gui nhom ho tro MMRA,",
+                "",
+                "Toi muon yeu cau xoa tai khoan " +
+                    "MMRA va du lieu lien quan.",
+                "",
+                "Email tai khoan: " +
+                    (email || "Khong co"),
+                "Phuong thuc dang nhap: " + method,
+                "",
+                "Thong tin bo sung:",
+                message || "Khong co",
+                "",
+                "Vui long huong dan toi xac minh " +
+                    "quyen so huu tai khoan.",
+                "",
+                "Toi khong gui mat khau hoac ma OTP.",
+                "",
+                "Cam on."
+            ].join("\n");
+
+            return { subject, body };
+        }
+
+        if (isValidSupportEmail) {
+            sendButton.disabled = false;
+            copyButton.disabled = false;
+
+            setStatus(
+                "Kênh hỗ trợ đã được cấu hình. " +
+                "Nhấn nút để mở ứng dụng email.",
+                "success"
+            );
+
+            const link = document.createElement("a");
+
+            link.href = "mailto:" + supportEmail;
+            link.textContent = supportEmail;
+
+            contact.append(
+                document.createTextNode(
+                    "Email hỗ trợ: "
+                ),
+                link
+            );
+        } else {
+            sendButton.disabled = true;
+            copyButton.disabled = true;
+
+            setStatus(
+                "Email hỗ trợ MMRA chưa được cấu hình. " +
+                "Trang này chưa sẵn sàng công khai.",
+                "error"
+            );
+
+            contact.textContent =
+                "Kênh email hỗ trợ đang được cập nhật.";
+        }
+
+        form.addEventListener(
+            "submit",
+            function (event) {
+                event.preventDefault();
+
+                if (!isValidSupportEmail) {
+                    return;
+                }
+
+                try {
+                    const request = buildRequest();
+
+                    const mailto =
+                        "mailto:" + supportEmail +
+                        "?subject=" +
+                        encodeURIComponent(
+                            request.subject
+                        ) +
+                        "&body=" +
+                        encodeURIComponent(
+                            request.body
+                        );
+
+                    window.location.href = mailto;
+
+                    setStatus(
+                        "Đã yêu cầu mở ứng dụng email. " +
+                        "Vui lòng kiểm tra và nhấn Gửi " +
+                        "trong ứng dụng email. " +
+                        "Website chưa xác nhận " +
+                        "đã nhận yêu cầu.",
+                        "success"
+                    );
+                } catch (error) {
+                    setStatus(
+                        error.message,
+                        "error"
+                    );
+                }
+            }
+        );
+
+        copyButton.addEventListener(
+            "click",
+            async function () {
+                if (!isValidSupportEmail) {
+                    return;
+                }
+
+                try {
+                    const request = buildRequest();
+
+                    const text =
+                        "Gui den: " + supportEmail +
+                        "\nTieu de: " +
+                        request.subject +
+                        "\n\n" +
+                        request.body;
+
+                    await navigator.clipboard.writeText(
+                        text
+                    );
+
+                    setStatus(
+                        "Đã sao chép nội dung. " +
+                        "Bạn có thể dán vào ứng dụng " +
+                        "email và tự gửi yêu cầu.",
+                        "success"
+                    );
+                } catch (error) {
+                    setStatus(
+                        "Không sao chép được tự động. " +
+                        "Hãy dùng nút soạn email " +
+                        "hoặc kiểm tra quyền clipboard.",
+                        "error"
+                    );
+                }
+            }
+        );
+    })();
+</script>
+
+</body>
+</html>
