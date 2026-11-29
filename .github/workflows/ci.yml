@@ -48,9 +48,11 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: "platform-tools platforms;android-37.0"
+      - name: Build development debug APK
+        run: bash ./gradlew :app:assembleDevDebug --no-daemon --stacktrace
 
-      - name: Build debug APK
-        run: bash ./gradlew :app:assembleDebug --no-daemon --stacktrace
+      - name: Build production release APK
+        run: bash ./gradlew :app:assembleProdRelease --no-daemon --stacktrace
 
   # ============================================
   # 2. ANDROID UNIT TESTS
