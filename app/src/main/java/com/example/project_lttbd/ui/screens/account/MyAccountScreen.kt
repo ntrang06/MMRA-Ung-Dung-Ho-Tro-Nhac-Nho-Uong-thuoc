@@ -1,28 +1,24 @@
+
 package com.example.project_lttbd.ui.screens.account
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,12 +32,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.project_lttbd.data.model.UserProfileManager
 import com.example.project_lttbd.R
+import com.example.project_lttbd.data.model.UserProfileManager
+
 @Composable
 fun MyAccountScreen(
-    modifier: Modifier = Modifier.Companion,
-    avatarBitmap: Bitmap? = UserProfileManager.currentAvatarBitmap,
+    modifier: Modifier = Modifier,
+    avatarBitmap: Bitmap? =
+        UserProfileManager.currentAvatarBitmap,
     onBackClick: () -> Unit = {},
     onAvatarOptionsClick: () -> Unit = {},
     onEditNameClick: () -> Unit = {},
@@ -53,7 +51,7 @@ fun MyAccountScreen(
     onVoiceGuidanceClick: () -> Unit = {},
     onUsageModeClick: () -> Unit = {},
     onSwitchAccountClick: () -> Unit = {},
-    onLogoutClick: () -> Unit = {},
+    onLogoutClick: () -> Unit = {}
 ) {
     val primaryColor = Color(0xFF0F5B51)
     val lightBgColor = Color(0xFFE0F0EC)
@@ -63,322 +61,460 @@ fun MyAccountScreen(
     val logoutRedColor = Color(0xFFD32F2F)
     val logoutBgColor = Color(0xFFFDE8E8)
 
+    var showPrivacyPolicy by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    if (showPrivacyPolicy) {
+        PrivacyPolicyViewerScreen(
+            onBackClick = {
+                showPrivacyPolicy = false
+            }
+        )
+        return
+    }
+
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = Color(0xFFFAFDFB),
+        color = Color(0xFFFAFDFB)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(
+                    horizontal = 20.dp,
+                    vertical = 16.dp
+                )
         ) {
-            // Header
+
+            // Tieu de Ho so ca nhan
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Surface(
                     shape = CircleShape,
                     color = lightBgColor,
                     modifier = Modifier
                         .size(44.dp)
-                        .clickable { onBackClick() },
+                        .clickable(onClick = onBackClick)
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize()
                     ) {
                         Icon(
-                            painter = painterResource(id = R.drawable.ic_back),
-                            contentDescription = stringResource(id = R.string.cd_back_button),
+                            painter = painterResource(
+                                id = R.drawable.ic_back
+                            ),
+                            contentDescription =
+                                stringResource(
+                                    id = R.string.cd_back_button
+                                ),
                             tint = primaryColor,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(Modifier.width(16.dp))
 
                 Column {
                     Text(
-                        text = stringResource(id = R.string.account_title),
+                        text = stringResource(
+                            id = R.string.account_title
+                        ),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
-                        color = darkTextColor,
+                        color = darkTextColor
                     )
+
                     Text(
-                        text = stringResource(id = R.string.account_subtitle),
+                        text = stringResource(
+                            id = R.string.account_subtitle
+                        ),
                         fontSize = 13.sp,
-                        color = subTextColor,
+                        color = subTextColor
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(Modifier.height(20.dp))
 
-            // User Summary Card
+            // Thong tin nguoi dung
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = Color.White,
                 border = BorderStroke(1.dp, borderColor),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    horizontalAlignment =
+                        Alignment.CenterHorizontally,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 20.dp, horizontal = 16.dp),
+                        .padding(
+                            vertical = 20.dp,
+                            horizontal = 16.dp
+                        )
                 ) {
-                    // Avatar
                     if (avatarBitmap != null) {
                         Image(
-                            bitmap = avatarBitmap.asImageBitmap(),
+                            bitmap = avatarBitmap
+                                .asImageBitmap(),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(80.dp)
-                                .clip(CircleShape),
+                                .clip(CircleShape)
                         )
                     } else {
                         Surface(
                             shape = CircleShape,
                             color = lightBgColor,
-                            modifier = Modifier.size(80.dp),
+                            modifier = Modifier.size(80.dp)
                         ) {
                             Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment =
+                                    Alignment.Center,
+                                modifier = Modifier.fillMaxSize()
                             ) {
                                 Text(
-                                    text = UserProfileManager.getInitials(),
+                                    text = UserProfileManager
+                                        .getInitials(),
                                     fontSize = 26.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = primaryColor,
+                                    color = primaryColor
                                 )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     Text(
                         text = UserProfileManager.name,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
-                        color = darkTextColor,
+                        color = darkTextColor
                     )
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(Modifier.height(4.dp))
 
                     Text(
                         text = UserProfileManager.role,
                         fontSize = 14.sp,
-                        color = subTextColor,
+                        color = subTextColor
                     )
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(Modifier.height(8.dp))
 
-                    // Verified Badge
                     Surface(
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                        color = lightBgColor,
+                        shape = RoundedCornerShape(20.dp),
+                        color = lightBgColor
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment =
+                                Alignment.CenterVertically,
+                            modifier = Modifier.padding(
+                                horizontal = 12.dp,
+                                vertical = 6.dp
+                            )
                         ) {
                             Icon(
-                                painter = painterResource(id = R.drawable.ic_check_circle),
+                                painter = painterResource(
+                                    id = R.drawable.ic_check_circle
+                                ),
                                 contentDescription = null,
                                 tint = primaryColor,
-                                modifier = Modifier.size(14.dp),
+                                modifier = Modifier.size(14.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+
+                            Spacer(Modifier.width(6.dp))
+
                             Text(
-                                text = stringResource(id = R.string.account_verified),
+                                text = stringResource(
+                                    id = R.string.account_verified
+                                ),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = primaryColor,
+                                color = primaryColor
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     Text(
                         text = UserProfileManager.email,
                         fontSize = 13.sp,
-                        color = subTextColor,
+                        color = subTextColor
                     )
 
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(Modifier.height(2.dp))
 
                     Text(
                         text = UserProfileManager.phone,
                         fontSize = 13.sp,
-                        color = subTextColor,
+                        color = subTextColor
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(Modifier.height(24.dp))
 
-            // Section 1: Thông tin cá nhân
-            SectionHeader(title = stringResource(id = R.string.account_section_personal))
-            Spacer(modifier = Modifier.height(8.dp))
+            SectionHeader(
+                title = stringResource(
+                    id = R.string.account_section_personal
+                )
+            )
+
+            Spacer(Modifier.height(8.dp))
+
             Surface(
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = Color.White,
                 border = BorderStroke(1.dp, borderColor),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column {
                     AccountSettingRow(
                         iconRes = R.drawable.ic_camera,
-                        title = stringResource(id = R.string.account_change_avatar),
-                        onClick = onAvatarOptionsClick,
+                        title = stringResource(
+                            id = R.string.account_change_avatar
+                        ),
+                        onClick = onAvatarOptionsClick
                     )
-                    Divider(color = borderColor, thickness = 0.8.dp)
+
+                    HorizontalDivider(color = borderColor)
+
                     AccountSettingRow(
                         iconRes = R.drawable.ic_user,
-                        title = stringResource(id = R.string.account_edit_name),
+                        title = stringResource(
+                            id = R.string.account_edit_name
+                        ),
                         subtitle = UserProfileManager.name,
-                        onClick = onEditNameClick,
+                        onClick = onEditNameClick
                     )
-                    Divider(color = borderColor, thickness = 0.8.dp)
+
+                    HorizontalDivider(color = borderColor)
+
                     AccountSettingRow(
                         iconRes = R.drawable.ic_email,
-                        title = stringResource(id = R.string.account_edit_email),
+                        title = stringResource(
+                            id = R.string.account_edit_email
+                        ),
                         subtitle = UserProfileManager.email,
-                        onClick = onEditEmailClick,
+                        onClick = onEditEmailClick
                     )
-                    Divider(color = borderColor, thickness = 0.8.dp)
+
+                    HorizontalDivider(color = borderColor)
+
                     AccountSettingRow(
                         iconRes = R.drawable.ic_phone,
-                        title = stringResource(id = R.string.account_edit_phone),
+                        title = stringResource(
+                            id = R.string.account_edit_phone
+                        ),
                         subtitle = UserProfileManager.phone,
-                        onClick = onEditPhoneClick,
+                        onClick = onEditPhoneClick
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(Modifier.height(20.dp))
 
-            // Section 2: Bảo mật
-            SectionHeader(title = stringResource(id = R.string.account_section_security))
-            Spacer(modifier = Modifier.height(8.dp))
+            SectionHeader(
+                title = stringResource(
+                    id = R.string.account_section_security
+                )
+            )
+
+            Spacer(Modifier.height(8.dp))
+
             Surface(
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = Color.White,
                 border = BorderStroke(1.dp, borderColor),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 AccountSettingRow(
                     iconRes = R.drawable.ic_lock,
-                    title = stringResource(id = R.string.account_change_password),
-                    subtitle = stringResource(id = R.string.account_change_password_sub),
-                    onClick = onChangePasswordClick,
+                    title = stringResource(
+                        id = R.string.account_change_password
+                    ),
+                    subtitle = stringResource(
+                        id = R.string.account_change_password_sub
+                    ),
+                    onClick = onChangePasswordClick
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(Modifier.height(20.dp))
 
-            // Section 3: Nhắc nhở và trợ năng
-            SectionHeader(title = stringResource(id = R.string.account_section_reminders))
-            Spacer(modifier = Modifier.height(8.dp))
+            SectionHeader(
+                title = stringResource(
+                    id = R.string.account_section_reminders
+                )
+            )
+
+            Spacer(Modifier.height(8.dp))
+
             Surface(
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = Color.White,
                 border = BorderStroke(1.dp, borderColor),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column {
                     AccountSettingRow(
                         iconRes = R.drawable.ic_bell,
-                        title = stringResource(id = R.string.account_notifications),
-                        subtitle = stringResource(id = R.string.account_notifications_sub),
-                        onClick = onNotificationsClick,
+                        title = stringResource(
+                            id = R.string.account_notifications
+                        ),
+                        subtitle = stringResource(
+                            id = R.string.account_notifications_sub
+                        ),
+                        onClick = onNotificationsClick
                     )
-                    Divider(color = borderColor, thickness = 0.8.dp)
+
+                    HorizontalDivider(color = borderColor)
+
                     AccountSettingRow(
                         iconRes = R.drawable.ic_text_size,
-                        title = stringResource(id = R.string.account_accessibility),
-                        subtitle = if (UserProfileManager.isLargeTextEnabled) stringResource(id = R.string.account_accessibility_sub) else stringResource(
-                            id = R.string.setup_display_status_off
+                        title = stringResource(
+                            id = R.string.account_accessibility
                         ),
-                        onClick = onAccessibilityClick,
+                        subtitle =
+                            if (UserProfileManager
+                                    .isLargeTextEnabled
+                            ) {
+                                stringResource(
+                                    id = R.string.account_accessibility_sub
+                                )
+                            } else {
+                                stringResource(
+                                    id = R.string.setup_display_status_off
+                                )
+                            },
+                        onClick = onAccessibilityClick
                     )
-                    Divider(color = borderColor, thickness = 0.8.dp)
+
+                    HorizontalDivider(color = borderColor)
+
                     AccountSettingRow(
                         iconRes = R.drawable.ic_speaker,
-                        title = stringResource(id = R.string.account_voice_guidance),
-                        subtitle = if (UserProfileManager.isVoiceGuidanceEnabled) stringResource(id = R.string.account_voice_guidance_sub) else stringResource(
-                            id = R.string.setup_display_status_off
+                        title = stringResource(
+                            id = R.string.account_voice_guidance
                         ),
-                        onClick = onVoiceGuidanceClick,
+                        subtitle =
+                            if (UserProfileManager
+                                    .isVoiceGuidanceEnabled
+                            ) {
+                                stringResource(
+                                    id = R.string.account_voice_guidance_sub
+                                )
+                            } else {
+                                stringResource(
+                                    id = R.string.setup_display_status_off
+                                )
+                            },
+                        onClick = onVoiceGuidanceClick
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(Modifier.height(20.dp))
 
-            // Section 4: Quản lý tài khoản
-            SectionHeader(title = stringResource(id = R.string.account_section_manage))
-            Spacer(modifier = Modifier.height(8.dp))
+            SectionHeader(
+                title = stringResource(
+                    id = R.string.account_section_manage
+                )
+            )
+
+            Spacer(Modifier.height(8.dp))
+
             Surface(
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = Color.White,
                 border = BorderStroke(1.dp, borderColor),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column {
                     AccountSettingRow(
                         iconRes = R.drawable.ic_text_size,
-                        title = stringResource(id = R.string.account_usage_mode),
-                        subtitle = stringResource(id = R.string.account_usage_mode_sub),
-                        onClick = onUsageModeClick,
+                        title = stringResource(
+                            id = R.string.account_usage_mode
+                        ),
+                        subtitle = stringResource(
+                            id = R.string.account_usage_mode_sub
+                        ),
+                        onClick = onUsageModeClick
                     )
-                    Divider(color = borderColor, thickness = 0.8.dp)
+
+                    HorizontalDivider(color = borderColor)
+
                     AccountSettingRow(
                         iconRes = R.drawable.ic_caregiver,
-                        title = stringResource(id = R.string.account_switch_account),
-                        onClick = onSwitchAccountClick,
+                        title = stringResource(
+                            id = R.string.account_switch_account
+                        ),
+                        onClick = onSwitchAccountClick
                     )
-                    Divider(color = borderColor, thickness = 0.8.dp)
+
+                    HorizontalDivider(color = borderColor)
+
+                    // Muc moi: xem lai chinh sach
+                    AccountSettingRow(
+                        iconRes = R.drawable.ic_lock,
+                        title = "Chính sách quyền riêng tư",
+                        subtitle = "Xem cách MMRA xử lý dữ liệu",
+                        onClick = {
+                            showPrivacyPolicy = true
+                        }
+                    )
+
+                    HorizontalDivider(color = borderColor)
+
                     AccountSettingRow(
                         iconRes = R.drawable.ic_logout,
-                        title = stringResource(id = R.string.account_logout),
+                        title = stringResource(
+                            id = R.string.account_logout
+                        ),
                         titleColor = logoutRedColor,
                         iconBgColor = logoutBgColor,
                         iconTint = logoutRedColor,
-                        onClick = onLogoutClick,
+                        onClick = onLogoutClick
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(Modifier.height(28.dp))
 
             Text(
-                text = stringResource(id = R.string.account_footer_note),
+                text = stringResource(
+                    id = R.string.account_footer_note
+                ),
                 fontSize = 12.sp,
                 color = subTextColor,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
 
 @Composable
-private fun SectionHeader(title: String) {
+private fun SectionHeader(
+    title: String
+) {
     Text(
         text = title,
         fontSize = 16.sp,
         fontWeight = FontWeight.Bold,
-        color = Color(0xFF0A3C35),
+        color = Color(0xFF0A3C35)
     )
 }
 
@@ -390,57 +526,65 @@ private fun AccountSettingRow(
     titleColor: Color = Color(0xFF0A3C35),
     iconBgColor: Color = Color(0xFFEFF7F4),
     iconTint: Color = Color(0xFF0F5B51),
-    onClick: () -> Unit = {},
+    onClick: () -> Unit = {}
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(14.dp),
+            .clickable(onClick = onClick)
+            .padding(14.dp)
     ) {
         Surface(
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(10.dp),
             color = iconBgColor,
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(40.dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize()
             ) {
                 Icon(
-                    painter = painterResource(id = iconRes),
+                    painter = painterResource(
+                        id = iconRes
+                    ),
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(Modifier.width(12.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f)
+        ) {
             Text(
                 text = title,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                color = titleColor,
+                color = titleColor
             )
+
             if (subtitle != null) {
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(Modifier.height(2.dp))
+
                 Text(
                     text = subtitle,
                     fontSize = 12.sp,
-                    color = Color(0xFF5A6E6A),
+                    color = Color(0xFF5A6E6A)
                 )
             }
         }
 
         Icon(
-            painter = painterResource(id = R.drawable.ic_chevron_right),
+            painter = painterResource(
+                id = R.drawable.ic_chevron_right
+            ),
             contentDescription = null,
             tint = Color(0xFF8FA39E),
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(18.dp)
         )
     }
 }

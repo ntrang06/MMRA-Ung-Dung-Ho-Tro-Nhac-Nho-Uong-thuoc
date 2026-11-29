@@ -1,0 +1,263 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1"
+    >
+
+    <meta
+            name="description"
+            content="Website hỗ trợ người dùng MMRA, cung cấp chính sách quyền riêng tư và hướng dẫn yêu cầu xóa tài khoản."
+    >
+
+    <title>MMRA – Hỗ trợ người dùng</title>
+
+    <style>
+        :root {
+            --primary: #0f5b51;
+            --primary-dark: #0a463e;
+            --background: #f5f8f7;
+            --surface: #ffffff;
+            --text: #202124;
+            --muted: #586661;
+            --border: #dce8e4;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: var(--background);
+            color: var(--text);
+            font-family: Arial, Helvetica, sans-serif;
+            line-height: 1.7;
+        }
+
+        .container {
+            width: min(100% - 32px, 800px);
+            margin: 36px auto;
+        }
+
+        .header {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 28px;
+            margin-bottom: 22px;
+        }
+
+        .brand {
+            font-size: 30px;
+            font-weight: 700;
+            color: var(--primary);
+            margin: 0;
+        }
+
+        .subtitle {
+            margin: 4px 0 20px;
+            color: var(--muted);
+            font-size: 15px;
+        }
+
+        h2 {
+            font-size: 20px;
+            margin-top: 0;
+            color: var(--text);
+        }
+
+        p {
+            font-size: 15px;
+        }
+
+        .card {
+            padding: 26px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            margin-bottom: 18px;
+        }
+
+        .button {
+            display: inline-block;
+            border-radius: 10px;
+            background: var(--primary);
+            color: #ffffff;
+            padding: 12px 18px;
+            font-size: 15px;
+            font-weight: 700;
+            text-decoration: none;
+            text-align: center;
+        }
+
+        .button:hover,
+        .button:focus-visible {
+            background: var(--primary-dark);
+        }
+
+        .notice {
+            margin-top: 20px;
+            padding: 14px 16px;
+            background: #e7f2ef;
+            border-left: 4px solid var(--primary);
+            border-radius: 8px;
+            font-size: 14px;
+        }
+
+        footer {
+            padding: 20px 0;
+            color: var(--muted);
+            text-align: center;
+            font-size: 13px;
+        }
+
+        a {
+            color: var(--primary);
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                margin: 16px auto;
+            }
+
+            .header,
+            .card {
+                padding: 20px;
+            }
+
+            .button {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<main class="container">
+
+    <header class="header">
+        <h1 class="brand">MMRA</h1>
+
+        <p class="subtitle">
+            Medication Management and Reminder Assistant
+        </p>
+
+        <p>
+            MMRA là ứng dụng hỗ trợ quản lý thuốc,
+            theo dõi lịch uống thuốc và nhắc nhở
+            người dùng theo lịch đã thiết lập.
+        </p>
+
+        <div class="notice">
+            MMRA là công cụ hỗ trợ, không thay thế
+            tư vấn hoặc hướng dẫn của bác sĩ,
+            dược sĩ và nhân viên y tế.
+        </div>
+    </header>
+
+    <section class="card">
+        <h2>Chính sách quyền riêng tư</h2>
+
+        <p>
+            Tìm hiểu cách MMRA xử lý thông tin
+            tài khoản, dữ liệu thuốc, lịch uống,
+            thông báo và dữ liệu liên quan
+            đến người chăm sóc.
+        </p>
+
+        <a
+                class="button"
+                href="./privacy-policy.html"
+        >
+            Xem chính sách quyền riêng tư
+        </a>
+    </section>
+
+    <section class="card">
+        <h2>Yêu cầu xóa tài khoản</h2>
+
+        <p>
+            Bạn có thể yêu cầu xóa tài khoản
+            MMRA và dữ liệu liên quan,
+            kể cả khi đã gỡ cài đặt ứng dụng.
+        </p>
+
+        <p>
+            Yêu cầu sẽ cần được xác minh
+            trước khi xử lý. Việc gửi yêu cầu
+            không có nghĩa tài khoản
+            đã được xóa ngay lập tức.
+        </p>
+
+        <a
+                class="button"
+                href="./delete-account.html"
+        >
+            Yêu cầu xóa tài khoản
+        </a>
+    </section>
+
+    <footer>
+        <p>
+            MMRA – Medication Management and
+            Reminder Assistant
+        </p>
+
+        <p>
+            <a href="./privacy-policy.html">
+                Quyền riêng tư
+            </a>
+            &nbsp;|&nbsp;
+            <a href="./delete-account.html">
+                Xóa tài khoản
+            </a>
+        </p>
+
+        <p id="supportContact"></p>
+    </footer>
+
+</main>
+
+<script src="./config.js"></script>
+
+<script>
+    (function () {
+        const config = window.MMRA_CONFIG || {};
+        const email = String(
+            config.supportEmail || ""
+        ).trim();
+
+        const contact = document.getElementById(
+            "supportContact"
+        );
+
+        if (
+            /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+        ) {
+            const link = document.createElement("a");
+
+            link.href = "mailto:" + email;
+            link.textContent = email;
+
+            contact.append(
+                document.createTextNode(
+                    "Email hỗ trợ: "
+                )
+            );
+
+            contact.appendChild(link);
+        } else {
+            contact.textContent =
+                "Kênh email hỗ trợ đang được cấu hình.";
+        }
+    })();
+</script>
+
+</body>
+</html>
