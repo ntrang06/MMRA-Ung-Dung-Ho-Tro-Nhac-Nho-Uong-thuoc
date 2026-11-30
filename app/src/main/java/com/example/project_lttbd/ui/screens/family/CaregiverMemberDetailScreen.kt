@@ -99,7 +99,11 @@ fun CaregiverMemberDetailScreen(
     }
 
     val displayRole = if (member != null) {
-        if (member.role == "owner") "Chủ sở hữu lịch" else "Người chăm sóc"
+        when (member.role) {
+            "owner" -> "Người chăm sóc"
+            "caregiver" -> "Chủ sở hữu lịch"
+            else -> "Thành viên liên kết"
+        }
     } else {
         "Thành viên liên kết"
     }
