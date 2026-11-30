@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { auth, googleProvider } from "./firebase/config";
 import { signInWithPopup, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "firebase/auth";
 import { apiFetch } from "./api/client";
@@ -91,6 +91,7 @@ function DashboardPage() {
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : "Không tải được thống kê hệ thống.";
         setSummaryError(message);
+        // Giữ nguyên summary cũ nếu đã có (stale-while-error) để tránh hiển thị 0/trống giả tạo
       })
       .finally(() => {
         setLoadingSummary(false);
@@ -102,6 +103,7 @@ function DashboardPage() {
       })
       .catch((err: unknown) => {
         console.error("Lỗi tải nhật ký gần đây", err);
+        // Giữ nguyên recentLogs cũ nếu có
       })
       .finally(() => {
         setLoadingLogs(false);
@@ -129,33 +131,34 @@ function DashboardPage() {
       </div>
 
       {summaryError && (
-        <div style={{ background: "#FEE2E2", color: "#DC2626", padding: "12px 16px", borderRadius: "10px", marginBottom: "16px", fontSize: "14px" }}>
-          {summaryError}
+        <div style={{ background: "#FEE2E2", color: "#DC2626", padding: "12px 16px", borderRadius: "10px", marginBottom: "16px", fontSize: "14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span>{summaryError}</span>
+          <button className="primary-button" onClick={() => fetchDashboardData(true)} style={{ padding: "6px 12px", fontSize: "12px" }}>Thử lại</button>
         </div>
       )}
 
       <div className="stats-grid">
         <div className="stat-card">
           <span>Tổng số thuốc trong danh mục</span>
-          <strong>{loadingSummary ? "..." : summary?.totalMedicines ?? 0}</strong>
+          <strong>{loadingSummary && !summary ? "..." : summary?.totalMedicines ?? 0}</strong>
           <small>Danh mục dùng chung toàn hệ thống</small>
         </div>
 
         <div className="stat-card">
           <span>Thuốc đang hoạt động</span>
-          <strong>{loadingSummary ? "..." : summary?.activeMedicines ?? 0}</strong>
+          <strong>{loadingSummary && !summary ? "..." : summary?.activeMedicines ?? 0}</strong>
           <small>Đang hiển thị trên hệ thống</small>
         </div>
 
         <div className="stat-card">
           <span>Tổng số nhật ký quản trị</span>
-          <strong>{loadingSummary ? "..." : summary?.totalAuditLogs ?? 0}</strong>
+          <strong>{loadingSummary && !summary ? "..." : summary?.totalAuditLogs ?? 0}</strong>
           <small>Ghi nhận thao tác Admin</small>
         </div>
 
         <div className="stat-card">
           <span>Trạng thái API Backend</span>
-          <strong>{loadingSummary ? "..." : summary?.apiStatus === "healthy" ? "Khỏe mạnh (Healthy)" : summary?.apiStatus || "Ổn định"}</strong>
+          <strong>{loadingSummary && !summary ? "..." : summary?.apiStatus === "healthy" ? "Khỏe mạnh (Healthy)" : summary?.apiStatus || "Ổn định"}</strong>
           <small>FastAPI Admin API</small>
         </div>
       </div>
@@ -166,7 +169,7 @@ function DashboardPage() {
           <span className="muted">Admin Audit Logs</span>
         </div>
 
-        {loadingLogs ? (
+        {loadingLogs && recentLogs.length === 0 ? (
           <div style={{ padding: "24px", textAlign: "center", color: "#6B7280" }}>Đang tải nhật ký...</div>
         ) : recentLogs.length === 0 ? (
           <EmptyState
@@ -239,6 +242,7 @@ function MedicinesPage() {
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : "Không tải được danh mục thuốc.";
         setError(message);
+        // Giữ nguyên medicines cũ nếu đã có (stale-while-error)
       })
       .finally(() => {
         setLoading(false);
@@ -346,8 +350,9 @@ function MedicinesPage() {
       </div>
 
       {error && (
-        <div style={{ background: "#FEE2E2", color: "#DC2626", padding: "12px 16px", borderRadius: "10px", marginBottom: "16px", fontSize: "14px" }}>
-          {error}
+        <div style={{ background: "#FEE2E2", color: "#DC2626", padding: "12px 16px", borderRadius: "10px", marginBottom: "16px", fontSize: "14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span>{error}</span>
+          <button className="primary-button" onClick={() => fetchMedicines(searchQuery, true)} style={{ padding: "6px 12px", fontSize: "12px" }}>Thử lại</button>
         </div>
       )}
 
@@ -380,7 +385,7 @@ function MedicinesPage() {
               </tr>
             </thead>
             <tbody>
-              {loading ? (
+              {loading && medicines.length === 0 ? (
                 <tr>
                   <td colSpan={6} style={{ textAlign: "center", padding: "32px", color: "#6B7280" }}>
                     Đang tải danh mục thuốc...
@@ -537,21 +542,28 @@ function AuditLogsPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
+  const fetchLogs = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    apiFetch<{ items: AuditLogItem[] }>("/api/v1/admin/audit-logs?limit=50")
+      .then((res) => {
+        setLogs(res.items || []);
+      })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : "Không tải được nhật ký quản trị.";
+        setError(message);
+        // Giữ nguyên logs cũ nếu có
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, []);
+
   useEffect(() => {
     queueMicrotask(() => {
-      apiFetch<{ items: AuditLogItem[] }>("/api/v1/admin/audit-logs?limit=50")
-        .then((res) => {
-          setLogs(res.items || []);
-        })
-        .catch((err: unknown) => {
-          const message = err instanceof Error ? err.message : "Không tải được nhật ký quản trị.";
-          setError(message);
-        })
-        .finally(() => {
-          setLoading(false);
-        });
+      fetchLogs();
     });
-  }, []);
+  }, [fetchLogs]);
 
   return (
     <div className="page-content">
@@ -565,13 +577,14 @@ function AuditLogsPage() {
       </div>
 
       {error && (
-        <div style={{ background: "#FEE2E2", color: "#DC2626", padding: "12px 16px", borderRadius: "10px", marginBottom: "16px", fontSize: "14px" }}>
-          {error}
+        <div style={{ background: "#FEE2E2", color: "#DC2626", padding: "12px 16px", borderRadius: "10px", marginBottom: "16px", fontSize: "14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span>{error}</span>
+          <button className="primary-button" onClick={() => fetchLogs()} style={{ padding: "6px 12px", fontSize: "12px" }}>Thử lại</button>
         </div>
       )}
 
       <section className="panel">
-        {loading ? (
+        {loading && logs.length === 0 ? (
           <div style={{ padding: "32px", textAlign: "center", color: "#6B7280" }}>Đang tải nhật ký quản trị...</div>
         ) : logs.length === 0 ? (
           <EmptyState
@@ -730,6 +743,7 @@ function AccessDeniedPage({
 }
 
 function App() {
+  const authGeneration = useRef(0);
   const [page, setPage] = useState<Page>("dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -741,21 +755,28 @@ function App() {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser: unknown) => {
+      const generation = ++authGeneration.current;
+      setCheckingAuth(true);
+      setIsAdmin(false);
+      setAuthError(null);
       setUser(firebaseUser as { email?: string | null } | null);
       if (firebaseUser) {
         try {
           const tokenResult = await (firebaseUser as { getIdTokenResult: (forceRefresh?: boolean) => Promise<{ claims: Record<string, unknown> }> }).getIdTokenResult(true);
+          if (generation !== authGeneration.current || auth.currentUser !== firebaseUser) return;
           const adminClaim = tokenResult.claims.admin === true;
           setIsAdmin(adminClaim);
         } catch (err: unknown) {
+          if (generation !== authGeneration.current || auth.currentUser !== firebaseUser) return;
           console.error("Lỗi kiểm tra admin claim", err);
           setIsAdmin(false);
           setAuthError("Không thể xác minh quyền quản trị từ máy chủ.");
         }
       } else {
+        setUser(null);
         setIsAdmin(false);
       }
-      setCheckingAuth(false);
+      if (generation === authGeneration.current) setCheckingAuth(false);
     });
 
     return () => unsubscribe();
@@ -841,118 +862,107 @@ function App() {
   }
 
   return (
-    <div className="app-root">
-      <div className="admin-layout">
-        <aside
-          className={`sidebar ${
-            sidebarOpen ? "sidebar-open" : ""
-          }`}
+    <div className="admin-layout">
+      <aside
+        className={`sidebar ${
+          sidebarOpen ? "sidebar-open" : ""
+        }`}
+      >
+        <div className="brand">
+          <div className="brand-logo">M</div>
+
+          <div className="brand-text">
+            <strong>MMRA</strong>
+            <span>Admin Dashboard</span>
+          </div>
+        </div>
+
+        <div className="sidebar-label">
+          QUẢN TRỊ HỆ THỐNG
+        </div>
+
+        <nav
+          className="sidebar-nav"
+          aria-label="Điều hướng quản trị"
         >
-          <div className="brand">
-            <div className="brand-logo">M</div>
-
-            <div className="brand-text">
-              <strong>MMRA</strong>
-              <span>Admin Dashboard</span>
-            </div>
-          </div>
-
-          <div className="sidebar-label">
-            QUẢN TRỊ HỆ THỐNG
-          </div>
-
-          <nav
-            className="sidebar-nav"
-            aria-label="Điều hướng quản trị"
-          >
-            {menuItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`nav-item ${
-                  page === item.id ? "nav-active" : ""
-                }`}
-                onClick={() => changePage(item.id)}
-              >
-                <span className="nav-icon">
-                  {item.icon}
-                </span>
-
-                <span>{item.label}</span>
-              </button>
-            ))}
-          </nav>
-
-          <div className="sidebar-footer">
-            <span>Phiên quản trị viên</span>
-            <small>{user.email}</small>
-          </div>
-        </aside>
-
-        {sidebarOpen && (
-          <button
-            type="button"
-            className="sidebar-overlay"
-            aria-label="Đóng menu"
-            onClick={() => setSidebarOpen(false)}
-          />
-        )}
-
-        <div className="main-area">
-          <header className="topbar">
-            <div className="topbar-left">
-              <button
-                type="button"
-                className="menu-toggle"
-                aria-label="Mở menu"
-                onClick={() => setSidebarOpen(true)}
-              >
-                ☰
-              </button>
-
-              <div>
-                <span className="breadcrumb">
-                  MMRA Admin
-                </span>
-                <h1>{pageTitles[page]}</h1>
-              </div>
-            </div>
-
-            <div className="topbar-actions">
-              <span className="status-badge" style={{ background: "#E8F7F2", color: "#0F6053" }}>
-                Admin Đã Xác Thực
+          {menuItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`nav-item ${
+                page === item.id ? "nav-active" : ""
+              }`}
+              onClick={() => changePage(item.id)}
+            >
+              <span className="nav-icon">
+                {item.icon}
               </span>
 
-              <button
-                type="button"
-                className="account-button"
-                onClick={handleSignOut}
-                style={{ background: "#FEE2E2", color: "#DC2626", border: "1px solid #FECDD3" }}
-              >
-                Đăng xuất
-              </button>
-            </div>
-          </header>
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
 
-          <main className="main-content">
-            {page === "dashboard" && (
-              <DashboardPage />
-            )}
-
-            {page === "medicines" && (
-              <MedicinesPage />
-            )}
-
-            {page === "audit" && (
-              <AuditLogsPage />
-            )}
-          </main>
-
-          <footer className="app-footer">
-            MMRA – Medication Management and
-            Reminder Assistant
-          </footer>
+        <div className="sidebar-footer">
+          <span>Phiên quản trị viên</span>
+          <small>{user.email}</small>
         </div>
+      </aside>
+
+      {sidebarOpen && (
+        <button
+          type="button"
+          className="sidebar-overlay"
+          aria-label="Đóng menu"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      <div className="main-area">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button
+              type="button"
+              className="menu-toggle"
+              aria-label="Mở menu"
+              onClick={() => setSidebarOpen(true)}
+            >
+              ☰
+            </button>
+
+            <div>
+              <span className="breadcrumb">
+                MMRA Admin
+              </span>
+              <h1>{pageTitles[page]}</h1>
+            </div>
+          </div>
+
+          <div className="topbar-actions">
+            <span className="status-badge" style={{ background: "#E8F7F2", color: "#0F6053" }}>
+              Admin Đã Xác Thực
+            </span>
+
+            <button
+              type="button"
+              className="account-button"
+              onClick={handleSignOut}
+              style={{ background: "#FEE2E2", color: "#DC2626", border: "1px solid #FECDD3" }}
+            >
+              Đăng xuất
+            </button>
+          </div>
+        </header>
+
+        <main className="main-content" style={{ padding: "24px" }}>
+          {page === "dashboard" && <DashboardPage />}
+          {page === "medicines" && <MedicinesPage />}
+          {page === "audit" && <AuditLogsPage />}
+        </main>
+
+        <footer className="app-footer" style={{ padding: "16px 24px", textAlign: "center", color: "#6B7280", fontSize: "12px", borderTop: "1px solid #DEECE8" }}>
+          MMRA – Medication Management and Reminder Assistant
+        </footer>
       </div>
     </div>
   );

@@ -33,12 +33,15 @@ def get_firebase_app() -> firebase_admin.App:
         # Use Application Default Credentials in deployed environments.
         credential = credentials.ApplicationDefault()
 
-    return firebase_admin.initialize_app(
-        credential,
-        options={
-            "projectId": settings.firebase_project_id,
-        },
-    )
+    try:
+        return firebase_admin.initialize_app(
+            credential,
+            options={
+                "projectId": settings.firebase_project_id,
+            },
+        )
+    except ValueError:
+        return firebase_admin.get_app()
 
 def get_firebase_auth():
     app = get_firebase_app()
