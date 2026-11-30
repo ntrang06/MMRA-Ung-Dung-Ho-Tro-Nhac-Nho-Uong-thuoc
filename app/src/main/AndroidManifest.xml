@@ -2,27 +2,26 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Kết nối Firebase và API FastAPI -->
+    <!-- Internet -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Camera phục vụ quét thuốc -->
+    <!-- Camera -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
 
-    <!-- Thông báo trên Android 13+ -->
+    <!-- Notifications -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Đặt báo thức chính xác cho lịch nhắc thuốc -->
+    <!-- Exact alarms -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- Khôi phục lịch nhắc sau khi khởi động máy -->
+    <!-- Restore reminders after reboot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- Truy vấn dịch vụ Text-to-Speech -->
+    <!-- Text to Speech -->
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
@@ -53,7 +52,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Dịch vụ nhận thông báo Firebase Cloud Messaging -->
         <service
             android:name=".notifications.MMRAFirebaseMessagingService"
             android:exported="false">
@@ -62,7 +60,6 @@
             </intent-filter>
         </service>
 
-        <!-- Receiver nhận sự kiện báo thức nhắc uống thuốc -->
         <receiver
             android:name=".notifications.alarm.MedicationAlarmReceiver"
             android:enabled="true"
@@ -72,7 +69,6 @@
             </intent-filter>
         </receiver>
 
-        <!-- Receiver tự động khôi phục và tính toán lại báo thức khi khởi động hoặc thay đổi giờ/múi giờ -->
         <receiver
             android:name=".notifications.alarm.MedicationBootReceiver"
             android:enabled="true"

@@ -65,6 +65,19 @@ fun MyAccountScreen(
         mutableStateOf(false)
     }
 
+    var showDeletionRequest by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    if (showDeletionRequest) {
+        AccountDeletionRequestScreen(
+            onBackClick = {
+                showDeletionRequest = false
+            }
+        )
+        return
+    }
+
     if (showPrivacyPolicy) {
         PrivacyPolicyViewerScreen(
             onBackClick = {
@@ -88,7 +101,6 @@ fun MyAccountScreen(
                 )
         ) {
 
-            // Tieu de Ho so ca nhan
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
@@ -142,7 +154,6 @@ fun MyAccountScreen(
 
             Spacer(Modifier.height(20.dp))
 
-            // Thong tin nguoi dung
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = Color.White,
@@ -464,13 +475,26 @@ fun MyAccountScreen(
 
                     HorizontalDivider(color = borderColor)
 
-                    // Muc moi: xem lai chinh sach
                     AccountSettingRow(
                         iconRes = R.drawable.ic_lock,
                         title = "Chính sách quyền riêng tư",
                         subtitle = "Xem cách MMRA xử lý dữ liệu",
                         onClick = {
                             showPrivacyPolicy = true
+                        }
+                    )
+
+                    HorizontalDivider(color = borderColor)
+
+                    AccountSettingRow(
+                        iconRes = R.drawable.ic_trash,
+                        title = "Yêu cầu xóa tài khoản",
+                        subtitle = "Gửi yêu cầu xóa tài khoản và dữ liệu",
+                        titleColor = logoutRedColor,
+                        iconBgColor = logoutBgColor,
+                        iconTint = logoutRedColor,
+                        onClick = {
+                            showDeletionRequest = true
                         }
                     )
 
