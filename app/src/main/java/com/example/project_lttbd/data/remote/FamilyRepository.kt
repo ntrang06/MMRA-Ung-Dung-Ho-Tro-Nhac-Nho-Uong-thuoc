@@ -4,6 +4,8 @@ import android.util.Log
 import com.example.project_lttbd.data.remote.dto.ScheduleResponseDto
 import com.example.project_lttbd.data.remote.dto.family.AcceptInvitationRequestDto
 import com.example.project_lttbd.data.remote.dto.family.AcceptInvitationResponseDto
+import com.example.project_lttbd.data.remote.dto.family.CaregiverReminderRequestDto
+import com.example.project_lttbd.data.remote.dto.family.CaregiverReminderResponseDto
 import com.example.project_lttbd.data.remote.dto.family.FamilyAlertDto
 import com.example.project_lttbd.data.remote.dto.family.FamilyLinkResponseDto
 import com.example.project_lttbd.data.remote.dto.family.FamilyMemberResponseDto
@@ -154,6 +156,28 @@ class FamilyRepository(
         return response.items
     }
 
+    suspend fun sendCaregiverReminder(
+        linkId: String,
+        doseId: String? = null,
+        localDate: String? = null
+    ): CaregiverReminderResponseDto {
+        return requireBody(
+            execute(
+                operation = "POST /api/v1/family/members/{linkId}/remind",
+                isWrite = true
+            ) { authorization ->
+                api.sendCaregiverReminder(
+                    authorization = authorization,
+                    linkId = linkId,
+                    body = CaregiverReminderRequestDto(
+                        doseId = doseId?.trim()?.ifBlank { null },
+                        localDate = localDate?.trim()?.ifBlank { null }
+                    )
+                )
+            }
+        )
+    }
+
     private suspend fun <T> execute(
         operation: String,
         isWrite: Boolean = false,
@@ -286,6 +310,7 @@ class FamilyRepository(
             409 -> when (detailCode) {
                 "invitation_unavailable" -> "Mã mời đã được sử dụng hoặc thu hồi."
                 "family_already_linked" -> "Hai tài khoản đã được kết nối từ trước."
+                "dose_already_taken" -> "Người thân đã uống thuốc, không cần gửi lời nhắc."
                 else -> "Dữ liệu đã thay đổi hoặc đã được liên kết."
             }
             429 -> "Bạn thao tác quá nhanh. Vui lòng đợi một lúc rồi thử lại."
