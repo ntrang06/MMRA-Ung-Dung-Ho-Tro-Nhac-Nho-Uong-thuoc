@@ -46,6 +46,7 @@ import com.example.project_lttbd.ui.viewmodel.FamilyViewModel
 @Composable
 fun FamilyScreen(
     onMemberClick: (linkId: String) -> Unit,
+    onCaregiverMemberClick: (linkId: String) -> Unit = onMemberClick,
     onInviteClick: () -> Unit,
     onInviteDetailClick: () -> Unit,
     onAlertsClick: () -> Unit,
@@ -291,7 +292,13 @@ fun FamilyScreen(
             members.forEach { member ->
                 RealFamilyMemberCard(
                     member = member,
-                    onClick = { onMemberClick(member.linkId) }
+                    onClick = {
+                        if (member.role == "caregiver") {
+                            onCaregiverMemberClick(member.linkId)
+                        } else {
+                            onMemberClick(member.linkId)
+                        }
+                    }
                 )
             }
 
