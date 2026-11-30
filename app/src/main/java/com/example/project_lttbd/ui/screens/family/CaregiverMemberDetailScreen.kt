@@ -1,5 +1,6 @@
 package com.example.project_lttbd.ui.screens.family
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -64,6 +65,7 @@ fun CaregiverMemberDetailScreen(
     familyViewModel: FamilyViewModel = viewModel()
 ) {
 
+    val context = LocalContext.current
     val isLoadingMembers = familyViewModel.isLoadingMembers
     val membersError = familyViewModel.membersError
     val member = familyViewModel.members.firstOrNull { it.linkId == linkId }
@@ -72,12 +74,29 @@ fun CaregiverMemberDetailScreen(
     val canViewDoseStatus = member?.permissions?.viewDoseStatus == true
 
     var selectedDate by remember { mutableStateOf(getTodayDateString()) }
-    var showReminderDialog by remember { mutableStateOf(false) }
 
     val sharedSchedules = familyViewModel.sharedSchedules
     val sharedDoses = familyViewModel.sharedDoses
     val isLoadingShared = familyViewModel.isLoadingSharedData
     val sharedError = familyViewModel.sharedDataError
+
+    val remindableDoses = sharedDoses
+        .filter { it.status.uppercase() !in setOf("TAKEN", "SKIPPED", "CANCELLED") }
+        .sortedBy {
+            when (it.status.uppercase()) {
+                "MISSED", "OVERDUE", "UNCONFIRMED" -> 0
+                "SNOOZED" -> 1
+                else -> 2
+            }
+        }
+    val primaryRemindDose = remindableDoses.firstOrNull()
+    val isReminderSent = primaryRemindDose != null &&
+        familyViewModel.remindedDoseIds.contains(primaryRemindDose.doseId)
+    val canSendReminder = canViewDoseStatus &&
+        primaryRemindDose != null &&
+        !isReminderSent &&
+        !familyViewModel.isSendingReminder
+    val reminderError = familyViewModel.reminderError
 
     // Chỉ gọi API chia sẻ khi danh sách thành viên đã tải xong và thành viên tồn tại với quyền được cấp
     LaunchedEffect(linkId, selectedDate, member) {
@@ -106,35 +125,6 @@ fun CaregiverMemberDetailScreen(
         }
     } else {
         "Thành viên liên kết"
-    }
-
-    if (showReminderDialog) {
-        AlertDialog(
-            onDismissRequest = { showReminderDialog = false },
-            title = {
-                Text(
-                    text = "Gửi lời nhắc kiểm tra",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                )
-            },
-            text = {
-                Text(
-                    text = "Ứng dụng hiện chưa hỗ trợ gửi lời nhắc trực tiếp đến thiết bị của người thân. Bạn có thể liên hệ với người thân qua điện thoại hoặc ứng dụng nhắn tin.",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = Color(0xFF4B5563),
-                        lineHeight = 20.sp
-                    )
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showReminderDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) {
-                    Text("Đã hiểu")
-                }
-            }
-        )
     }
 
     Column(
@@ -320,24 +310,118 @@ fun CaregiverMemberDetailScreen(
                 }
             }
 
-            // Nút nhắn nhắc nhở
-            OutlinedButton(
-                onClick = { showReminderDialog = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(46.dp),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+            // 2 Nút hành động: Gọi (ẩn / vô hiệu hóa) & Gửi lời nhắc qua FCM
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_message_circle),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
+                Button(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        disabledContainerColor = Color(0xFFE5E7EB),
+                        disabledContentColor = Color(0xFF9CA3AF)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Gửi lời nhắc kiểm tra", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_phone),
+                            contentDescription = null,
+                            tint = Color(0xFF9CA3AF),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Gọi người thân", fontSize = 13.sp)
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val dose = primaryRemindDose
+                        if (dose != null && !isReminderSent && !familyViewModel.isSendingReminder) {
+                            familyViewModel.sendCaregiverReminder(
+                                linkId = linkId,
+                                doseId = dose.doseId,
+                                localDate = selectedDate
+                            ) {
+                                Toast.makeText(
+                                    context,
+                                    "Đã gửi lời nhắc",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    },
+                    enabled = canSendReminder,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(
+                        1.5.dp,
+                        when {
+                            isReminderSent -> Color(0xFF0F6053)
+                            canSendReminder -> MaterialTheme.colorScheme.primary
+                            else -> Color(0xFFD1D5DB)
+                        }
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isReminderSent) Color(0xFFE8F7F2) else Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        disabledContainerColor = if (isReminderSent) Color(0xFFE8F7F2) else Color.Transparent,
+                        disabledContentColor = if (isReminderSent) Color(0xFF0F6053) else Color(0xFF9CA3AF)
+                    )
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (familyViewModel.isSendingReminder) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Đang gửi...", fontSize = 13.sp)
+                        } else {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_message_circle),
+                                contentDescription = null,
+                                tint = when {
+                                    isReminderSent -> Color(0xFF0F6053)
+                                    canSendReminder -> MaterialTheme.colorScheme.primary
+                                    else -> Color(0xFF9CA3AF)
+                                },
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isReminderSent) "Đã gửi lời nhắc" else "Gửi lời nhắc",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (reminderError != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFFEE2E2),
+                    border = BorderStroke(1.dp, Color(0xFFFECDD3))
+                ) {
+                    Text(
+                        text = reminderError,
+                        color = Color(0xFFDC2626),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontWeight = FontWeight.Medium
+                        ),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
                 }
             }
 
