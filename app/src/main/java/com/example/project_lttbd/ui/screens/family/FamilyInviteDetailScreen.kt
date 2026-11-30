@@ -90,10 +90,51 @@ fun FamilyInviteDetailScreen(
     val context = LocalContext.current
     var inviteCodeInput by remember { mutableStateOf(initialCode) }
     var showDeclineDialog by remember { mutableStateOf(false) }
+    var isScanningQr by remember { mutableStateOf(false) }
+    var qrScanMessage by remember { mutableStateOf<String?>(null) }
+    var qrScanIsError by remember { mutableStateOf(false) }
 
     val isAccepting = familyViewModel.isAcceptingInvitation
     val acceptError = familyViewModel.acceptInvitationError
     val acceptedLinkId = familyViewModel.acceptedLinkId
+
+    fun onQrDecoded(rawText: String) {
+        val code = extractInvitationCode(rawText)
+        inviteCodeInput = code
+        isScanningQr = false
+        qrScanIsError = false
+        qrScanMessage = "Đã quét mã QR thành công. Nhấn \"Chấp nhận lời mời\" để kết nối."
+        familyViewModel.clearErrors()
+        Toast.makeText(context, "Đã quét được mã lời mời!", Toast.LENGTH_SHORT).show()
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            isScanningQr = true
+            qrScanIsError = false
+            qrScanMessage = null
+        } else {
+            isScanningQr = false
+            qrScanIsError = true
+            qrScanMessage = "Chưa có quyền Camera. Vui lòng cấp quyền Camera hoặc chọn ảnh QR từ thư viện."
+        }
+    }
+
+    val galleryQrLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val decodedText = decodeQrFromImageUri(context, uri)
+            if (!decodedText.isNullOrBlank()) {
+                onQrDecoded(decodedText)
+            } else {
+                qrScanIsError = true
+                qrScanMessage = "Không tìm thấy mã QR hợp lệ trong ảnh đã chọn."
+            }
+        }
+    }
 
     if (showDeclineDialog) {
         AlertDialog(
@@ -234,12 +275,148 @@ fun FamilyInviteDetailScreen(
             )
 
             Text(
-                text = "Dán mã kết nối 32 ký tự bạn đã nhận từ người thân để thực hiện liên kết hai tài khoản MMRA.",
+                text = "Quét mã QR hoặc dán mã kết nối 32 ký tự bạn đã nhận từ người thân để liên kết hai tài khoản MMRA.",
                 style = MaterialTheme.typography.bodyMedium.copy(
                     color = Color(0xFF4B5563),
                     lineHeight = 22.sp
                 )
             )
+
+            // Thẻ quét mã QR lời mời (Camera trực tiếp hoặc từ Thư viện ảnh)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, Color(0xFFE2ECEA))
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_qr_code),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "QUÉT MÃ QR KẾT NỐI",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF6B7280)
+                            )
+                        )
+                    }
+
+                    Text(
+                        text = "Quét trực tiếp mã QR trên màn hình điện thoại của người thân hoặc chọn ảnh chụp mã QR.",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = Color(0xFF4B5563),
+                            lineHeight = 18.sp
+                        )
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                if (isScanningQr) {
+                                    isScanningQr = false
+                                } else {
+                                    val granted = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.CAMERA
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (granted) {
+                                        isScanningQr = true
+                                        qrScanIsError = false
+                                        qrScanMessage = null
+                                    } else {
+                                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary
+                            )
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_camera),
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isScanningQr) "Đóng camera" else "Quét mã QR",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                galleryQrLauncher.launch("image/*")
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_image),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Chọn ảnh QR",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
+                    if (isScanningQr) {
+                        QrCameraPreviewBox(
+                            onQrCodeDetected = { raw -> onQrDecoded(raw) },
+                            onClose = { isScanningQr = false }
+                        )
+                    }
+
+                    if (qrScanMessage != null) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (qrScanIsError) Color(0xFFFEE2E2) else Color(0xFFE8F7F2)
+                        ) {
+                            Text(
+                                text = qrScanMessage ?: "",
+                                color = if (qrScanIsError) Color(0xFFDC2626) else Color(0xFF0F6053),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
 
             // Thẻ nhập mã lời mời
             Surface(
@@ -405,12 +582,12 @@ fun FamilyInviteDetailScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Từ chối / Hủy thao tác",
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                    Text(
+                        text = "Từ chối / Hủy thao tác",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = MaterialTheme.colorScheme.primary
                         )
+                    )
                     }
                 }
             }
