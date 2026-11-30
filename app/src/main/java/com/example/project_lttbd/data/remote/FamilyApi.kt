@@ -2,6 +2,8 @@ package com.example.project_lttbd.data.remote
 
 import com.example.project_lttbd.data.remote.dto.family.AcceptInvitationRequestDto
 import com.example.project_lttbd.data.remote.dto.family.AcceptInvitationResponseDto
+import com.example.project_lttbd.data.remote.dto.family.CaregiverReminderRequestDto
+import com.example.project_lttbd.data.remote.dto.family.CaregiverReminderResponseDto
 import com.example.project_lttbd.data.remote.dto.family.FamilyAlertsResponseDto
 import com.example.project_lttbd.data.remote.dto.family.FamilyLinkResponseDto
 import com.example.project_lttbd.data.remote.dto.family.FamilyMembersResponseDto
@@ -83,4 +85,11 @@ interface FamilyApi {
         @Query("date") date: String? = null,
         @Query("linkId") linkId: String? = null
     ): Response<FamilyAlertsResponseDto>
+
+    @POST("api/v1/family/members/{linkId}/remind")
+    suspend fun sendCaregiverReminder(
+        @Header("Authorization") authorization: String,
+        @Path("linkId") linkId: String,
+        @Body body: CaregiverReminderRequestDto
+    ): Response<CaregiverReminderResponseDto>
 }
