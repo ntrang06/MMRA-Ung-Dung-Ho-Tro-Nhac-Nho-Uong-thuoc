@@ -1,8 +1,23 @@
 package com.example.project_lttbd.ui.screens.family
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,10 +44,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,10 +60,24 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.project_lttbd.R
 import com.example.project_lttbd.ui.components.MMRATextField
 import com.example.project_lttbd.ui.viewmodel.FamilyViewModel
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.LuminanceSource
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.GlobalHistogramBinarizer
+import com.google.zxing.common.HybridBinarizer
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
 fun FamilyInviteDetailScreen(
@@ -385,4 +416,191 @@ fun FamilyInviteDetailScreen(
             }
         }
     }
+}
+
+@Composable
+private fun QrCameraPreviewBox(
+    onQrCodeDetected: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentOnDetected by rememberUpdatedState(onQrCodeDetected)
+    val previewView = remember { PreviewView(context) }
+    val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
+    val handled = remember { AtomicBoolean(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        val mainExecutor = ContextCompat.getMainExecutor(context)
+        var boundProvider: ProcessCameraProvider? = null
+
+        val listener = Runnable {
+            runCatching {
+                val provider = cameraProviderFuture.get()
+                boundProvider = provider
+                val preview = Preview.Builder().build().also {
+                    it.surfaceProvider = previewView.surfaceProvider
+                }
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+
+                analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
+                    try {
+                        if (!handled.get()) {
+                            val decoded = decodeQrFromImageProxy(imageProxy)
+                            if (!decoded.isNullOrBlank() && handled.compareAndSet(false, true)) {
+                                mainExecutor.execute { currentOnDetected(decoded) }
+                            }
+                        }
+                    } finally {
+                        imageProxy.close()
+                    }
+                }
+
+                provider.unbindAll()
+                provider.bindToLifecycle(
+                    lifecycleOwner,
+                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    preview,
+                    analysis
+                )
+            }
+        }
+
+        cameraProviderFuture.addListener(listener, mainExecutor)
+
+        onDispose {
+            runCatching { boundProvider?.unbindAll() }
+            analyzerExecutor.shutdown()
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(240.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.Black),
+            contentAlignment = Alignment.Center
+        ) {
+            AndroidView(
+                factory = { previewView },
+                modifier = Modifier.fillMaxSize()
+            )
+
+            Box(
+                modifier = Modifier
+                    .size(170.dp)
+                    .border(2.5.dp, Color(0xFF34D399), RoundedCornerShape(16.dp))
+            )
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x99000000))
+                    .clickable { onClose() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_close),
+                    contentDescription = "Đóng camera",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        Text(
+            text = "Đưa mã QR lời mời vào khung để tự động nhận diện",
+            style = MaterialTheme.typography.bodySmall.copy(
+                color = Color(0xFF6B7280)
+            )
+        )
+    }
+}
+
+private fun extractInvitationCode(rawText: String): String {
+    val trimmed = rawText.trim()
+    return Regex("[0-9a-fA-F]{32}").find(trimmed)?.value ?: trimmed
+}
+
+private fun decodeQrFromLuminanceSource(source: LuminanceSource): String? {
+    val reader = MultiFormatReader().apply {
+        setHints(
+            mapOf(
+                DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+                DecodeHintType.TRY_HARDER to true
+            )
+        )
+    }
+
+    return runCatching {
+        reader.decode(BinaryBitmap(HybridBinarizer(source))).text
+    }.getOrElse {
+        reader.reset()
+        runCatching {
+            reader.decode(BinaryBitmap(GlobalHistogramBinarizer(source))).text
+        }.getOrNull()
+    }
+}
+
+private fun decodeQrFromImageProxy(imageProxy: ImageProxy): String? {
+    val yPlane = imageProxy.planes.firstOrNull() ?: return null
+    val buffer = yPlane.buffer
+    val data = ByteArray(buffer.remaining())
+    buffer.get(data)
+    val rowStride = yPlane.rowStride.coerceAtLeast(imageProxy.width)
+    val source = PlanarYUVLuminanceSource(
+        data,
+        rowStride,
+        imageProxy.height,
+        0,
+        0,
+        imageProxy.width,
+        imageProxy.height,
+        false
+    )
+    return decodeQrFromLuminanceSource(source)
+}
+
+private fun decodeQrFromImageUri(context: Context, uri: Uri): String? {
+    return runCatching {
+        val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, boundsOptions)
+        }
+
+        var sampleSize = 1
+        val maxSide = maxOf(boundsOptions.outWidth, boundsOptions.outHeight)
+        while (maxSide / sampleSize > 1600) {
+            sampleSize *= 2
+        }
+
+        val decodeOptions = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val bitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOptions)
+        } ?: return@runCatching null
+
+        try {
+            val width = bitmap.width
+            val height = bitmap.height
+            val pixels = IntArray(width * height)
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            decodeQrFromLuminanceSource(RGBLuminanceSource(width, height, pixels))
+        } finally {
+            bitmap.recycle()
+        }
+    }.getOrNull()
 }
