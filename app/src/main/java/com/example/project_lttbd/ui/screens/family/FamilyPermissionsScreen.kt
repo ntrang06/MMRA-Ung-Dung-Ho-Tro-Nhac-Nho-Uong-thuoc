@@ -396,7 +396,7 @@ fun FamilyPermissionsScreen(
 
             // Danh sách các quyền chia sẻ
             Text(
-                text = "Các quyền hỗ trợ từ backend",
+                text = "Các quyền chia sẻ",
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
@@ -422,8 +422,12 @@ fun FamilyPermissionsScreen(
 
             PermissionSwitchCard(
                 iconResId = R.drawable.ic_calendar,
-                title = "Xem lịch uống thuốc (viewSchedule)",
-                description = "Cho phép người thân xem danh sách giờ uống thuốc đã thiết lập.",
+                title = "Xem lịch uống thuốc",
+                description = if (isCaregiverConfirmed) {
+                    "Cho phép bạn xem danh sách giờ uống thuốc mà người thân đã thiết lập."
+                } else {
+                    "Cho phép người thân xem danh sách giờ uống thuốc đã thiết lập."
+                },
                 checked = viewSchedule,
                 enabled = isOwnerConfirmed && !isUpdating,
                 onCheckedChange = { if (isOwnerConfirmed) viewSchedule = it }
@@ -431,8 +435,12 @@ fun FamilyPermissionsScreen(
 
             PermissionSwitchCard(
                 iconResId = R.drawable.ic_clock,
-                title = "Xem trạng thái liều (viewDoseStatus)",
-                description = "Cho phép người thân xem trạng thái liều đã uống, bỏ qua hoặc trễ liều.",
+                title = "Xem trạng thái liều",
+                description = if (isCaregiverConfirmed) {
+                    "Cho phép bạn xem trạng thái liều đã uống, bỏ qua hoặc trễ liều của người thân."
+                } else {
+                    "Cho phép người thân xem trạng thái liều đã uống, bỏ qua hoặc trễ liều."
+                },
                 checked = viewDoseStatus,
                 enabled = isOwnerConfirmed && !isUpdating,
                 onCheckedChange = { if (isOwnerConfirmed) viewDoseStatus = it }
@@ -440,8 +448,12 @@ fun FamilyPermissionsScreen(
 
             PermissionSwitchCard(
                 iconResId = R.drawable.ic_bell,
-                title = "Nhận cảnh báo trễ liều (receiveMissedDoseAlerts)",
-                description = "Gửi thông báo cảnh báo cho người thân khi bạn bị trễ liều uống thuốc.",
+                title = "Nhận cảnh báo trễ liều",
+                description = if (isCaregiverConfirmed) {
+                    "Nhận thông báo cảnh báo khi người thân bị trễ liều uống thuốc."
+                } else {
+                    "Gửi thông báo cảnh báo cho người thân khi bạn bị trễ liều uống thuốc."
+                },
                 checked = receiveMissedDoseAlerts,
                 enabled = isOwnerConfirmed && !isUpdating,
                 onCheckedChange = { if (isOwnerConfirmed) receiveMissedDoseAlerts = it }
