@@ -386,7 +386,11 @@ private fun RealFamilyMemberCard(
     member: FamilyMemberResponseDto,
     onClick: () -> Unit
 ) {
-    val roleText = if (member.role == "owner") "Chủ sở hữu lịch" else "Người chăm sóc"
+    val roleText = when (member.role) {
+        "owner" -> "Người chăm sóc"
+        "caregiver" -> "Chủ sở hữu lịch"
+        else -> "Người thân"
+    }
     val activePermCount = listOf(
         member.permissions.viewSchedule,
         member.permissions.viewDoseStatus,
