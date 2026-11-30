@@ -96,7 +96,11 @@ fun FamilyPermissionsScreen(
     }
 
     val displayRole = if (currentMember != null) {
-        if (currentMember.role == "owner") "Chủ sở hữu lịch" else if (currentMember.role == "caregiver") "Người chăm sóc" else "Không xác định"
+        when (currentMember.role) {
+            "owner" -> "Người chăm sóc"
+            "caregiver" -> "Chủ sở hữu lịch"
+            else -> "Không xác định"
+        }
     } else {
         memberRole
     }
