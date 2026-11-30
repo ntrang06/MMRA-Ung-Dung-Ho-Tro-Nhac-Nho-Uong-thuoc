@@ -49,8 +49,11 @@ jobs:
         with:
           packages: "platform-tools platforms;android-37.0"
 
-      - name: Build debug APK
-        run: bash ./gradlew :app:assembleDebug --no-daemon --stacktrace
+      - name: Build development debug APK
+        run: bash ./gradlew :app:assembleDevDebug --no-daemon --stacktrace
+
+      - name: Build production release APK
+        run: bash ./gradlew :app:assembleProdRelease --no-daemon --stacktrace
 
   # ============================================
   # 2. ANDROID UNIT TESTS
@@ -80,7 +83,7 @@ jobs:
           packages: "platform-tools platforms;android-37.0"
 
       - name: Run Android unit tests
-        run: bash ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+        run: bash ./gradlew :app:testDevDebugUnitTest --no-daemon --stacktrace
 
   # ============================================
   # 3. PYTHON SYNTAX
@@ -191,6 +194,23 @@ jobs:
         run: |
           python -m pytest \
             tests/test_family_shared.py \
+            -v
+
+      - name: Test account deletion and security
+        run: |
+          python -m pytest \
+            tests/test_account_deletion_requests.py \
+            tests/test_account_deletion_confirmation.py \
+            tests/test_account_deletion_workflow.py \
+            tests/test_account_deletion_preflight.py \
+            tests/test_account_deletion_cleanup.py \
+            tests/test_account_deletion_consistency.py \
+            tests/test_account_deletion_consistency_integration.py \
+            tests/test_account_deletion_lease.py \
+            tests/test_account_deletion_progress_store.py \
+            tests/test_account_deletion_verification.py \
+            tests/test_account_deletion_worker.py \
+            tests/test_account_deletion_write_guard.py \
             -v
 
   # ============================================
