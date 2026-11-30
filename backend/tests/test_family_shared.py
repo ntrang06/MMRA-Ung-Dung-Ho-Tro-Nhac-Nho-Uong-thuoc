@@ -296,6 +296,11 @@ def test_family_shared_routes_registered():
         "/api/v1/family/alerts",
     ) in operations
 
+    assert (
+        "POST",
+        "/api/v1/family/members/{link_id}/remind",
+    ) in operations
+
 
 def test_family_shared_requires_login():
     with TestClient(app) as client:
@@ -637,3 +642,162 @@ def test_two_account_family_lifecycle_grant_toggle_and_revoke(monkeypatch):
         assert client.get(f"/api/v1/family/alerts?date={date_param}&linkId={link_id}", headers=caregiver_headers).status_code == 404
         assert client.get("/api/v1/family/members", headers=caregiver_headers).json()["items"] == []
         assert client.get(f"/api/v1/family/alerts?date={date_param}", headers=caregiver_headers).json()["items"] == []
+
+
+def test_caregiver_reminder_sends_fcm_for_unconfirmed_or_missed_dose(monkeypatch):
+    dose_id = "d" * 64
+    dose_record = {
+        "doseId": dose_id,
+        "localDate": TODAY.isoformat(),
+        "minuteOfDay": 13 * 60,
+        "scheduledAt": datetime(2026, 11, 27, 6, 0, tzinfo=timezone.utc),
+        "status": "MISSED",
+        "medicineSnapshot": {
+            "medicineName": "Metformin",
+            "strength": "500",
+            "strengthUnit": "mg",
+            "dosageForm": "tablet",
+        },
+    }
+
+    link_snap = Mock()
+    link_snap.exists = True
+    link_snap.to_dict.return_value = {
+        "ownerUid": OWNER_UID,
+        "caregiverUid": CAREGIVER_UID,
+        "status": "active",
+        "permissions": {"viewDoseStatus": True},
+    }
+
+    device_snap = Mock()
+    device_snap.exists = True
+    device_snap.to_dict.return_value = {
+        "deviceId": "dev-1",
+        "fcmToken": "fcm-owner-token-123",
+        "notificationsEnabled": True,
+    }
+
+    devices_col = Mock()
+    devices_col.stream.return_value = iter([device_snap])
+    user_doc = Mock()
+    user_doc.collection.return_value = devices_col
+
+    db = Mock()
+
+    def collection_side_effect(name):
+        col = Mock()
+        if name == "familyLinks":
+            col.document.return_value = Mock(get=lambda: link_snap)
+        elif name == "users":
+            col.document.return_value = user_doc
+        return col
+
+    db.collection.side_effect = collection_side_effect
+    monkeypatch.setattr(family_shared.family, "get_firestore_client", lambda: db)
+    monkeypatch.setattr(
+        family_shared.MedicationRepository,
+        "get_dose",
+        lambda user, target_id: dose_record if target_id == dose_id else None,
+    )
+
+    sent_messages = []
+
+    def fake_send_fcm(*, token, title, body, data):
+        sent_messages.append({
+            "token": token,
+            "title": title,
+            "body": body,
+            "data": data,
+        })
+        return "msg-1"
+
+    monkeypatch.setattr(family_shared, "send_fcm_notification", fake_send_fcm)
+
+    response = Response()
+    result = family_shared.send_caregiver_reminder(
+        link_id=LINK_ID,
+        payload=family_shared.CaregiverReminderRequest(doseId=dose_id),
+        user=CurrentUser(uid=CAREGIVER_UID),
+        response=response,
+    )
+
+    assert response.headers["cache-control"] == "no-store"
+    assert result.status == "sent"
+    assert result.sentCount == 1
+    assert result.doseId == dose_id
+    assert result.title == "Lời nhắc từ người thân"
+    assert (
+        result.body
+        == "Người chăm sóc vừa gửi lời nhắc: Bạn có liều Metformin 500 mg lúc 13:00 chưa được xác nhận. Hãy kiểm tra tình trạng uống thuốc nhé."
+    )
+    assert len(sent_messages) == 1
+    assert sent_messages[0]["token"] == "fcm-owner-token-123"
+    assert sent_messages[0]["data"]["doseId"] == dose_id
+
+
+def test_caregiver_reminder_rejects_taken_dose_without_sending_fcm(monkeypatch):
+    mock_family_link(
+        monkeypatch,
+        permissions={"viewDoseStatus": True},
+    )
+    dose_id = "e" * 64
+    monkeypatch.setattr(
+        family_shared.MedicationRepository,
+        "get_dose",
+        lambda user, target_id: {
+            "doseId": dose_id,
+            "status": "TAKEN",
+            "minuteOfDay": 8 * 60,
+            "medicineSnapshot": {"medicineName": "Metformin"},
+        },
+    )
+
+    def forbidden_fcm(**kwargs):
+        pytest.fail("FCM must not be sent for a TAKEN dose")
+
+    monkeypatch.setattr(family_shared, "send_fcm_notification", forbidden_fcm)
+
+    with pytest.raises(HTTPException) as exc:
+        family_shared.send_caregiver_reminder(
+            link_id=LINK_ID,
+            payload=family_shared.CaregiverReminderRequest(doseId=dose_id),
+            user=CurrentUser(uid=CAREGIVER_UID),
+            response=Response(),
+        )
+
+    assert exc.value.status_code == 409
+    assert exc.value.detail["code"] == "dose_already_taken"
+
+
+def test_caregiver_reminder_requires_permission_and_caregiver_role(monkeypatch):
+    mock_family_link(
+        monkeypatch,
+        permissions={"viewDoseStatus": False},
+    )
+
+    with pytest.raises(HTTPException) as exc_perm:
+        family_shared.send_caregiver_reminder(
+            link_id=LINK_ID,
+            payload=family_shared.CaregiverReminderRequest(localDate=TODAY),
+            user=CurrentUser(uid=CAREGIVER_UID),
+            response=Response(),
+        )
+    assert exc_perm.value.status_code == 403
+
+    with pytest.raises(HTTPException) as exc_owner:
+        family_shared.send_caregiver_reminder(
+            link_id=LINK_ID,
+            payload=family_shared.CaregiverReminderRequest(localDate=TODAY),
+            user=CurrentUser(uid=OWNER_UID),
+            response=Response(),
+        )
+    assert exc_owner.value.status_code == 403
+
+    with pytest.raises(HTTPException) as exc_stranger:
+        family_shared.send_caregiver_reminder(
+            link_id=LINK_ID,
+            payload=family_shared.CaregiverReminderRequest(localDate=TODAY),
+            user=CurrentUser(uid="stranger-001"),
+            response=Response(),
+        )
+    assert exc_stranger.value.status_code == 404
