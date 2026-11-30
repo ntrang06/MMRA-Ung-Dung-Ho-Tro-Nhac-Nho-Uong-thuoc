@@ -1226,6 +1226,11 @@ fun MMRANavHost(
                         MMRADestinations.familyPermissions(linkId)
                     )
                 },
+                onCaregiverMemberClick = { linkId ->
+                    navController.navigate(
+                        MMRADestinations.familyMemberDetail(linkId)
+                    )
+                },
                 onInviteClick = {
                     navController.navigate(
                         MMRADestinations.FAMILY_INVITE
