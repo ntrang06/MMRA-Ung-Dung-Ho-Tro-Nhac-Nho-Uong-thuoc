@@ -1,6 +1,7 @@
 
 package com.example.project_lttbd.ui.screens.family
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -16,11 +17,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.project_lttbd.R
 import com.example.project_lttbd.data.remote.dto.family.SharedDoseDto
 import com.example.project_lttbd.ui.viewmodel.FamilyViewModel
 import java.text.SimpleDateFormat
@@ -51,6 +55,8 @@ fun CaregiverMemberDetailScreen(
     onPermissionsClick: () -> Unit = {},
     familyViewModel: FamilyViewModel = viewModel()
 ) {
+    val context = LocalContext.current
+
     val member = familyViewModel.members.firstOrNull {
         it.linkId == linkId
     }
@@ -284,10 +290,11 @@ fun CaregiverMemberDetailScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = onBackClick) {
-                Text(
-                    "‹",
-                    fontSize = 30.sp,
-                    color = Green
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_chevron_left),
+                    contentDescription = "Quay lại",
+                    tint = Green,
+                    modifier = Modifier.size(22.dp)
                 )
             }
 
@@ -493,6 +500,17 @@ fun CaregiverMemberDetailScreen(
 
                     // CẢNH BÁO TRỄ LIỀU / BỎ LỠ
                     if (canViewDoses && !loading && hasAlerts) {
+                        val alertDoses = (missedDoses + pendingOverdue)
+                            .distinctBy { it.doseId }
+                        val primaryAlertDose = alertDoses.firstOrNull()
+                        val isSendingReminder = familyViewModel.isSendingReminder
+                        val isReminderSent = primaryAlertDose != null &&
+                            familyViewModel.remindedDoseIds.contains(primaryAlertDose.doseId)
+                        val canSendReminder = primaryAlertDose != null &&
+                            !isSendingReminder &&
+                            !isReminderSent
+                        val reminderError = familyViewModel.reminderError
+
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(18.dp),
@@ -504,19 +522,32 @@ fun CaregiverMemberDetailScreen(
                                 verticalArrangement =
                                     Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(
-                                    text = if (
-                                        missedDoses.isNotEmpty()
-                                    ) {
-                                        "⚠ Có ${missedDoses.size} liều bỏ lỡ"
-                                    } else {
-                                        "⚠ Có ${pendingOverdue.size} " +
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(
+                                            id = R.drawable.ic_triangle_alert
+                                        ),
+                                        contentDescription = null,
+                                        tint = Red,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = if (
+                                            missedDoses.isNotEmpty()
+                                        ) {
+                                            "Có ${missedDoses.size} liều bỏ lỡ"
+                                        } else {
+                                            "Có ${pendingOverdue.size} " +
                                                 "liều cần kiểm tra"
-                                    },
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
-                                    color = Red
-                                )
+                                        },
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 18.sp,
+                                        color = Red
+                                    )
+                                }
 
                                 Text(
                                     text = if (
@@ -532,8 +563,7 @@ fun CaregiverMemberDetailScreen(
                                     color = Dark
                                 )
 
-                                (missedDoses + pendingOverdue)
-                                    .distinctBy { it.doseId }
+                                alertDoses
                                     .take(2)
                                     .forEach { dose ->
                                         Surface(
@@ -564,9 +594,7 @@ fun CaregiverMemberDetailScreen(
                                     }
 
                                 Text(
-                                    text = "Chức năng gọi điện và gửi " +
-                                            "nhắc FCM cần được xác nhận " +
-                                            "trước khi kích hoạt.",
+                                    text = "Gửi thông báo nhắc nhở qua FCM đến thiết bị người thân (chức năng gọi điện tạm khóa).",
                                     fontSize = 12.sp,
                                     color = Muted
                                 )
@@ -578,26 +606,144 @@ fun CaregiverMemberDetailScreen(
                                     Button(
                                         onClick = {},
                                         enabled = false,
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(12.dp)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(46.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Green,
+                                            disabledContainerColor = Color(0xFFE2E8E6),
+                                            disabledContentColor = Color(0xFF8A9A96)
+                                        )
                                     ) {
+                                        Icon(
+                                            painter = painterResource(
+                                                id = R.drawable.ic_phone
+                                            ),
+                                            contentDescription = null,
+                                            tint = Color(0xFF8A9A96),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
                                         Text(
-                                            "Gọi người thân",
-                                            fontSize = 11.sp,
+                                            text = "Gọi điện",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
                                         )
                                     }
 
                                     OutlinedButton(
-                                        onClick = {},
-                                        enabled = false,
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(12.dp)
+                                        onClick = {
+                                            val dose = primaryAlertDose
+                                            if (dose != null && canSendReminder) {
+                                                familyViewModel.sendCaregiverReminder(
+                                                    linkId = linkId,
+                                                    doseId = dose.doseId,
+                                                    localDate = selectedDate
+                                                ) {
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Đã gửi lời nhắc đến người thân",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            }
+                                        },
+                                        enabled = canSendReminder,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(46.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(
+                                            1.5.dp,
+                                            when {
+                                                isReminderSent -> Green
+                                                canSendReminder -> Green
+                                                else -> Color(0xFFD1D5DB)
+                                            }
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 8.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = if (isReminderSent) {
+                                                Color(0xFFE8F7F2)
+                                            } else {
+                                                Color.White
+                                            },
+                                            contentColor = Green,
+                                            disabledContainerColor = if (isReminderSent) {
+                                                Color(0xFFE8F7F2)
+                                            } else {
+                                                Color(0xFFF3F6F5)
+                                            },
+                                            disabledContentColor = if (isReminderSent) {
+                                                Green
+                                            } else {
+                                                Color(0xFF8A9A96)
+                                            }
+                                        )
+                                    ) {
+                                        if (isSendingReminder) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(15.dp),
+                                                color = Green,
+                                                strokeWidth = 2.dp
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                text = "Đang gửi...",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1
+                                            )
+                                        } else {
+                                            Icon(
+                                                painter = painterResource(
+                                                    id = if (isReminderSent) {
+                                                        R.drawable.ic_check
+                                                    } else {
+                                                        R.drawable.ic_message_circle
+                                                    }
+                                                ),
+                                                contentDescription = null,
+                                                tint = if (isReminderSent || canSendReminder) {
+                                                    Green
+                                                } else {
+                                                    Color(0xFF8A9A96)
+                                                },
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                text = if (isReminderSent) {
+                                                    "Đã gửi nhắc"
+                                                } else {
+                                                    "Gửi lời nhắc"
+                                                },
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (reminderError != null) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color.White,
+                                        border = BorderStroke(1.dp, Red)
                                     ) {
                                         Text(
-                                            "Nhắn kiểm tra",
-                                            fontSize = 11.sp,
-                                            maxLines = 1
+                                            text = reminderError,
+                                            color = Red,
+                                            fontSize = 12.sp,
+                                            modifier = Modifier.padding(
+                                                horizontal = 10.dp,
+                                                vertical = 8.dp
+                                            )
                                         )
                                     }
                                 }
@@ -735,10 +881,13 @@ fun CaregiverMemberDetailScreen(
                                         )
                                     }
                                 ) {
-                                    Text(
-                                        "‹",
-                                        fontSize = 27.sp,
-                                        color = Green
+                                    Icon(
+                                        painter = painterResource(
+                                            id = R.drawable.ic_chevron_left
+                                        ),
+                                        contentDescription = "Ngày trước",
+                                        tint = Green,
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
 
@@ -770,10 +919,13 @@ fun CaregiverMemberDetailScreen(
                                         )
                                     }
                                 ) {
-                                    Text(
-                                        "›",
-                                        fontSize = 27.sp,
-                                        color = Green
+                                    Icon(
+                                        painter = painterResource(
+                                            id = R.drawable.ic_chevron_right
+                                        ),
+                                        contentDescription = "Ngày sau",
+                                        tint = Green,
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                             }

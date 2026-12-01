@@ -1,6 +1,7 @@
 
 package com.example.project_lttbd.ui.screens.family
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -56,6 +58,7 @@ fun FamilyScreen(
     modifier: Modifier = Modifier,
     familyViewModel: FamilyViewModel = viewModel()
 ) {
+    val context = LocalContext.current
     val members = familyViewModel.members
 
     var selectedLinkId by remember {
@@ -76,10 +79,6 @@ fun FamilyScreen(
 
     var showRevokeDialog by remember {
         mutableStateOf(false)
-    }
-
-    var informationDialog by remember {
-        mutableStateOf<String?>(null)
     }
 
     val today = remember { todayDate() }
@@ -217,33 +216,6 @@ fun FamilyScreen(
                 TextButton(
                     onClick = {
                         showAllDoses = false
-                    }
-                ) {
-                    Text("Đóng", color = Green)
-                }
-            }
-        )
-    }
-
-    // THÔNG TIN CHỨC NĂNG CHƯA TÍCH HỢP
-    if (informationDialog != null) {
-        AlertDialog(
-            onDismissRequest = {
-                informationDialog = null
-            },
-            title = {
-                Text(
-                    "Thông tin chức năng",
-                    color = Dark
-                )
-            },
-            text = {
-                Text(informationDialog.orEmpty())
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        informationDialog = null
                     }
                 ) {
                     Text("Đóng", color = Green)
@@ -785,82 +757,163 @@ fun FamilyScreen(
                                         }
                                     }
 
-                                    // HAI NÚT THEO FIGMA
+                                    // HAI NÚT HÀNH ĐỘNG (GỌI ĐIỆN DISABLED + GỬI LỜI NHẮC FCM)
+                                    val isSendingReminder = familyViewModel.isSendingReminder
+                                    val isReminderSent = familyViewModel.remindedDoseIds.contains(alert.doseId)
+                                    val canSendReminder = !isSendingReminder && !isReminderSent
+                                    val reminderError = familyViewModel.reminderError
+
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement =
                                             Arrangement.spacedBy(8.dp)
                                     ) {
                                         Button(
-                                            onClick = {
-                                                informationDialog =
-                                                    "Ứng dụng chưa có số điện thoại " +
-                                                            "được xác minh của người thân. " +
-                                                            "Chưa thực hiện cuộc gọi."
-                                            },
+                                            onClick = {},
+                                            enabled = false,
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .height(52.dp),
+                                                .height(48.dp),
                                             shape = RoundedCornerShape(12.dp),
                                             contentPadding = PaddingValues(
-                                                horizontal = 4.dp
+                                                horizontal = 8.dp
                                             ),
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = Green
+                                                containerColor = Green,
+                                                disabledContainerColor = Color(0xFFE2E8E6),
+                                                disabledContentColor = Color(0xFF8A9A96)
                                             )
                                         ) {
-                                            Text(
-                                                "☎",
-                                                fontSize = 17.sp,
-                                                color = Color.White
+                                            Icon(
+                                                painter = painterResource(
+                                                    id = R.drawable.ic_phone
+                                                ),
+                                                contentDescription = null,
+                                                tint = Color(0xFF8A9A96),
+                                                modifier = Modifier.size(16.dp)
                                             )
 
-                                            Spacer(Modifier.width(5.dp))
+                                            Spacer(Modifier.width(6.dp))
 
                                             Text(
-                                                "Gọi người thân",
-                                                fontSize = 11.sp,
+                                                text = "Gọi điện",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1
                                             )
                                         }
 
                                         OutlinedButton(
                                             onClick = {
-                                                informationDialog =
-                                                    "Tính năng gửi lời nhắc " +
-                                                            "cần kết nối và kiểm thử " +
-                                                            "API thông báo FCM. " +
-                                                            "Chưa gửi tin nhắn nào."
+                                                familyViewModel.sendCaregiverReminder(
+                                                    linkId = member.linkId,
+                                                    doseId = alert.doseId,
+                                                    localDate = today
+                                                ) {
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Đã gửi lời nhắc đến người thân",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
                                             },
+                                            enabled = canSendReminder,
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .height(52.dp),
+                                                .height(48.dp),
                                             shape = RoundedCornerShape(12.dp),
                                             border = BorderStroke(
                                                 1.5.dp,
-                                                Green
+                                                when {
+                                                    isReminderSent -> Green
+                                                    canSendReminder -> Green
+                                                    else -> Color(0xFFD1D5DB)
+                                                }
                                             ),
                                             contentPadding = PaddingValues(
-                                                horizontal = 4.dp
+                                                horizontal = 8.dp
                                             ),
-                                            colors = ButtonDefaults
-                                                .outlinedButtonColors(
-                                                    containerColor = Color.White
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                containerColor = if (isReminderSent) {
+                                                    Color(0xFFE8F7F2)
+                                                } else {
+                                                    Color.White
+                                                },
+                                                contentColor = Green,
+                                                disabledContainerColor = if (isReminderSent) {
+                                                    Color(0xFFE8F7F2)
+                                                } else {
+                                                    Color(0xFFF3F6F5)
+                                                },
+                                                disabledContentColor = if (isReminderSent) {
+                                                    Green
+                                                } else {
+                                                    Color(0xFF8A9A96)
+                                                }
+                                            )
+                                        ) {
+                                            if (isSendingReminder) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(15.dp),
+                                                    color = Green,
+                                                    strokeWidth = 2.dp
                                                 )
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    text = "Đang gửi...",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1
+                                                )
+                                            } else {
+                                                Icon(
+                                                    painter = painterResource(
+                                                        id = if (isReminderSent) {
+                                                            R.drawable.ic_check
+                                                        } else {
+                                                            R.drawable.ic_message_circle
+                                                        }
+                                                    ),
+                                                    contentDescription = null,
+                                                    tint = if (isReminderSent || canSendReminder) {
+                                                        Green
+                                                    } else {
+                                                        Color(0xFF8A9A96)
+                                                    },
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+
+                                                Spacer(Modifier.width(6.dp))
+
+                                                Text(
+                                                    text = if (isReminderSent) {
+                                                        "Đã gửi nhắc"
+                                                    } else {
+                                                        "Gửi lời nhắc"
+                                                    },
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (reminderError != null) {
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = Color.White,
+                                            border = BorderStroke(1.dp, Red)
                                         ) {
                                             Text(
-                                                "♧",
-                                                fontSize = 17.sp,
-                                                color = Green
-                                            )
-
-                                            Spacer(Modifier.width(5.dp))
-
-                                            Text(
-                                                "Nhắn kiểm tra",
-                                                fontSize = 11.sp,
-                                                color = Green,
-                                                maxLines = 1
+                                                text = reminderError,
+                                                color = Red,
+                                                fontSize = 12.sp,
+                                                modifier = Modifier.padding(
+                                                    horizontal = 10.dp,
+                                                    vertical = 8.dp
+                                                )
                                             )
                                         }
                                     }
