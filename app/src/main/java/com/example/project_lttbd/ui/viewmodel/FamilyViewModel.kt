@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.project_lttbd.data.remote.FamilyException
 import com.example.project_lttbd.data.remote.FamilyRepository
 import com.example.project_lttbd.data.remote.dto.ScheduleResponseDto
+import com.example.project_lttbd.data.remote.dto.family.CaregiverReminderResponseDto
 import com.example.project_lttbd.data.remote.dto.family.FamilyAlertDto
 import com.example.project_lttbd.data.remote.dto.family.FamilyMemberResponseDto
 import com.example.project_lttbd.data.remote.dto.family.FamilyPermissionsDto
@@ -70,6 +71,13 @@ class FamilyViewModel(
     var activeDoseDate by mutableStateOf<String?>(null)
         private set
     var activeScheduleLinkId by mutableStateOf<String?>(null)
+        private set
+
+    var isSendingReminder by mutableStateOf(false)
+        private set
+    var reminderError by mutableStateOf<String?>(null)
+        private set
+    var remindedDoseIds by mutableStateOf<Set<String>>(emptySet())
         private set
 
     init {
@@ -299,6 +307,51 @@ class FamilyViewModel(
         }
     }
 
+    fun sendCaregiverReminder(
+        linkId: String,
+        doseId: String?,
+        localDate: String? = null,
+        onSuccess: ((CaregiverReminderResponseDto) -> Unit)? = null
+    ) {
+        if (isSendingReminder) return
+        val targetLinkId = linkId.trim()
+        val normalizedDoseId = doseId?.trim()?.ifBlank { null }
+        if (targetLinkId.isBlank()) {
+            reminderError = "Không xác định được liên kết gia đình."
+            return
+        }
+
+        isSendingReminder = true
+        reminderError = null
+
+        viewModelScope.launch {
+            try {
+                val result = repository.sendCaregiverReminder(
+                    linkId = targetLinkId,
+                    doseId = normalizedDoseId,
+                    localDate = localDate
+                )
+                val updated = remindedDoseIds.toMutableSet()
+                if (result.doseId.isNotBlank()) {
+                    updated.add(result.doseId)
+                }
+                if (normalizedDoseId != null) {
+                    updated.add(normalizedDoseId)
+                }
+                remindedDoseIds = updated
+                onSuccess?.invoke(result)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: FamilyException) {
+                reminderError = error.message
+            } catch (error: Exception) {
+                reminderError = "Không thể gửi lời nhắc lúc này. Vui lòng thử lại."
+            } finally {
+                isSendingReminder = false
+            }
+        }
+    }
+
     fun clearErrors() {
         membersError = null
         createInvitationError = null
@@ -307,6 +360,7 @@ class FamilyViewModel(
         revokeLinkError = null
         sharedDataError = null
         alertsError = null
+        reminderError = null
     }
 
     fun clearAcceptState() {
