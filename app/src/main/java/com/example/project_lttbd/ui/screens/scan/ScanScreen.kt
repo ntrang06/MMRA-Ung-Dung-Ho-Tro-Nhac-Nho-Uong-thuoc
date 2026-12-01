@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.project_lttbd.data.image.MedicinePhotoCodec
 import com.example.project_lttbd.data.remote.MedicineLookupCandidate
+import com.example.project_lttbd.data.remote.MedicineLookupRepository
 import com.example.project_lttbd.data.remote.hasMultipleActiveIngredients
 import com.example.project_lttbd.data.remote.isSafeSingleStrengthForAutoFill
 import com.example.project_lttbd.data.remote.isSpecialReleaseMedicine
@@ -30,6 +31,8 @@ import com.example.project_lttbd.ui.screens.medicine.ManualMedicineDraft
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
@@ -292,26 +295,24 @@ fun ScanScreen(
             )
 
             val pair = withTimeout(30_000) {
-                MedicineScanCrop.useRegion(
+                MedicineScanCrop.useCroppedBitmap(
                     context,
                     source,
                     crop
                 ) { cropped ->
-
-                    val photo =
-                        MedicinePhotoCodec.prepare(
-                            context,
-                            cropped
-                        )
-
-                    withContext(Dispatchers.Main) {
-                        processingPhoto = photo
+                    coroutineScope {
+                        val photoDeferred = async {
+                            MedicinePhotoCodec.prepareFromBitmap(cropped)
+                        }
+                        val ocrDeferred = async {
+                            MedicineOcrReader.readBitmap(cropped)
+                        }
+                        val photo = photoDeferred.await()
+                        withContext(Dispatchers.Main) {
+                            processingPhoto = photo
+                        }
+                        ocrDeferred.await() to photo
                     }
-
-                    MedicineOcrReader.read(
-                        context,
-                        cropped
-                    ) to photo
                 }
             }
 
@@ -348,6 +349,18 @@ fun ScanScreen(
                 ?: "Không đọc được ảnh thuốc."
 
             state = ScanFlowState.PREVIEW
+        }
+    }
+
+    LaunchedEffect(state, draft.medicineName) {
+        if (state != ScanFlowState.RESULT) return@LaunchedEffect
+        val prefetchQuery = draft.medicineName.trim()
+        if (prefetchQuery.length < 3) return@LaunchedEffect
+
+        runCatching {
+            withContext(Dispatchers.IO) {
+                MedicineLookupRepository().find(prefetchQuery)
+            }
         }
     }
 

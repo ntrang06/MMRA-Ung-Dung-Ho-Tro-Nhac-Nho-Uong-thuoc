@@ -125,6 +125,7 @@ class MedicineLookupTests(unittest.TestCase):
         self.assertIn("Panfor PR", variants_panfor)
 
         variants_paracetamol = medicine_lookup.build_query_variants("Paracetamol 500mg")
+        self.assertEqual(variants_paracetamol[0], "Paracetamol")
         self.assertIn("Paracetamol 500mg", variants_paracetamol)
         self.assertIn("Paracetamol", variants_paracetamol)
         self.assertIn("acetaminophen", [v.lower() for v in variants_paracetamol])

@@ -1,6 +1,7 @@
 package com.example.project_lttbd.data.scan
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import com.example.project_lttbd.data.image.MedicinePhotoCodec
 import com.google.mlkit.vision.common.InputImage
@@ -31,6 +32,16 @@ object MedicineOcrReader {
             2048
         )
 
+        try {
+            readBitmap(bitmap)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    suspend fun readBitmap(
+        bitmap: Bitmap
+    ): MedicineOcrResult = withContext(Dispatchers.IO) {
         val recognizer = TextRecognition.getClient(
             TextRecognizerOptions.DEFAULT_OPTIONS
         )

@@ -105,6 +105,60 @@ object MedicinePhotoCodec {
         error("Chưa xử lý được ảnh.")
     }
 
+    suspend fun prepareFromBitmap(
+        source: Bitmap
+    ): String = withContext(Dispatchers.Default) {
+        var bitmap = resize(source, 1024)
+
+        try {
+            while (true) {
+                for (quality in listOf(85, 70, 55, 40)) {
+                    val output = ByteArrayOutputStream()
+
+                    check(
+                        bitmap.compress(
+                            Bitmap.CompressFormat.JPEG,
+                            quality,
+                            output
+                        )
+                    ) {
+                        "Chưa xử lý được ảnh. Vui lòng chọn ảnh khác."
+                    }
+
+                    val bytes = output.toByteArray()
+
+                    if (bytes.size <= MAX_JPEG_BYTES) {
+                        return@withContext PREFIX +
+                            Base64.encodeToString(
+                                bytes,
+                                Base64.NO_WRAP
+                            )
+                    }
+                }
+
+                val nextSide =
+                    max(bitmap.width, bitmap.height) * 3 / 4
+
+                check(nextSide >= 128) {
+                    "Ảnh quá lớn. Vui lòng chọn ảnh khác."
+                }
+
+                val resized = resize(bitmap, nextSide)
+                if (bitmap !== source && resized !== bitmap) {
+                    bitmap.recycle()
+                }
+                bitmap = resized
+            }
+
+            @Suppress("UNREACHABLE_CODE")
+            error("Chưa xử lý được ảnh.")
+        } finally {
+            if (bitmap !== source) {
+                bitmap.recycle()
+            }
+        }
+    }
+
     suspend fun load(
         context: Context,
         source: String,
