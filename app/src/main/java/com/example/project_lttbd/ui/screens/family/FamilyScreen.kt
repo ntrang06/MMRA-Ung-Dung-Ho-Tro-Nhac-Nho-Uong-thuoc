@@ -3,6 +3,7 @@ package com.example.project_lttbd.ui.screens.family
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -368,12 +371,22 @@ fun FamilyScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            UserProfileManager.getInitials(),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Green
-                        )
+                        val ownAvatar = UserProfileManager.currentAvatarBitmap
+                        if (ownAvatar != null) {
+                            Image(
+                                bitmap = ownAvatar.asImageBitmap(),
+                                contentDescription = "Ảnh đại diện tài khoản",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text(
+                                UserProfileManager.getInitials(),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Green
+                            )
+                        }
                     }
 
                     Text(
@@ -463,20 +476,14 @@ fun FamilyScreen(
                         horizontalArrangement =
                             Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(GreenLight),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "NT",
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Green
-                            )
-                        }
+                        FamilyMemberAvatar(
+                            displayName = member.memberDisplayName,
+                            avatarUrl = member.memberAvatarUrl,
+                            size = 56.dp,
+                            backgroundColor = GreenLight,
+                            textColor = Green,
+                            fontSize = 19.sp
+                        )
 
                         Column(
                             modifier = Modifier.weight(1f),
@@ -484,7 +491,7 @@ fun FamilyScreen(
                                 Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
-                                text = "Người thân đã liên kết",
+                                text = resolveMemberDisplayName(member),
                                 fontSize = 16.sp,
                                 lineHeight = 19.sp,
                                 fontWeight = FontWeight.Bold,
@@ -546,7 +553,10 @@ fun FamilyScreen(
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                "Người thân ${index + 1}"
+                                                resolveMemberDisplayName(
+                                                    item,
+                                                    fallback = "Người thân ${index + 1}"
+                                                )
                                             )
                                         },
                                         onClick = {

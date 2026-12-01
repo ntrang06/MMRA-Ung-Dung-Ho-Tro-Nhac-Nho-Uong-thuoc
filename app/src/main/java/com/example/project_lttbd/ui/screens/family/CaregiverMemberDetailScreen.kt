@@ -353,20 +353,14 @@ fun CaregiverMemberDetailScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFDDF2EE)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "NT",
-                                color = Green,
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        FamilyMemberAvatar(
+                            displayName = member.memberDisplayName,
+                            avatarUrl = member.memberAvatarUrl,
+                            size = 54.dp,
+                            backgroundColor = Color(0xFFDDF2EE),
+                            textColor = Green,
+                            fontSize = 19.sp
+                        )
 
                         Spacer(Modifier.width(12.dp))
 
@@ -374,7 +368,7 @@ fun CaregiverMemberDetailScreen(
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                text = "Người thân đã liên kết",
+                                text = resolveMemberDisplayName(member),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
                                 color = Dark

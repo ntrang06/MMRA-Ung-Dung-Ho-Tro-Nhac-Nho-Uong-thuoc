@@ -34,7 +34,9 @@ data class FamilyMemberResponseDto(
     @SerializedName("role") val role: String,
     @SerializedName("memberUid") val memberUid: String,
     @SerializedName("status") val status: String,
-    @SerializedName("permissions") val permissions: FamilyPermissionsDto
+    @SerializedName("permissions") val permissions: FamilyPermissionsDto,
+    @SerializedName("memberDisplayName") val memberDisplayName: String? = null,
+    @SerializedName("memberAvatarUrl") val memberAvatarUrl: String? = null
 )
 
 data class FamilyMembersResponseDto(
