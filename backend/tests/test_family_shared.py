@@ -13,7 +13,11 @@ from app.main import app
 
 
 LINK_ID = "a" * 64
+
+# AB: người được chăm sóc, sở hữu lịch uống thuốc.
 OWNER_UID = "owner-001"
+
+# VS: người chăm sóc, tạo lời mời.
 CAREGIVER_UID = "caregiver-001"
 
 TODAY = date(2026, 11, 27)
@@ -49,9 +53,7 @@ def mock_family_link(
     reference.get.return_value = snapshot
 
     db = Mock()
-    db.collection.return_value.document.return_value = (
-        reference
-    )
+    db.collection.return_value.document.return_value = reference
 
     monkeypatch.setattr(
         family_shared.family,
@@ -95,9 +97,8 @@ def test_revoked_family_link_cannot_be_read(monkeypatch):
     assert exc.value.status_code == 404
 
 
-def test_caregiver_without_permission_gets_403(
-    monkeypatch,
-):
+def test_caregiver_without_permission_gets_403(monkeypatch):
+    # Kiểm tra các liên kết cũ hoặc đã bị thu hồi quyền.
     mock_family_link(monkeypatch)
 
     with pytest.raises(HTTPException) as exc:
@@ -110,9 +111,7 @@ def test_caregiver_without_permission_gets_403(
     assert exc.value.status_code == 403
 
 
-def test_caregiver_with_permission_can_read(
-    monkeypatch,
-):
+def test_caregiver_with_permission_can_read(monkeypatch):
     mock_family_link(
         monkeypatch,
         permissions={
@@ -180,7 +179,7 @@ def test_shared_doses_reads_owner_records(monkeypatch):
             "actionAt": NOW,
             "nextReminderAt": None,
             "medicineSnapshot": {
-                "medicineName": "Private medicine"
+                "medicineName": "Private medicine",
             },
         }]
 
@@ -202,7 +201,6 @@ def test_shared_doses_reads_owner_records(monkeypatch):
     assert result.items[0].status == "TAKEN"
 
     data = result.items[0].model_dump()
-
     assert "medicineSnapshot" not in data
 
 
@@ -303,25 +301,38 @@ def test_family_shared_requires_login():
             f"/api/v1/family/members/{LINK_ID}/doses",
             params={"date": TODAY.isoformat()},
         )
-        alerts_response = client.get("/api/v1/family/alerts")
+
+        alerts_response = client.get(
+            "/api/v1/family/alerts"
+        )
 
     assert response.status_code == 401
     assert alerts_response.status_code == 401
 
 
-def _make_dose(dose_id: str, status: str, scheduled_at: datetime):
+def _make_dose(
+    dose_id: str,
+    status: str,
+    scheduled_at: datetime,
+):
     return {
         "doseId": dose_id,
         "localDate": TODAY.isoformat(),
         "scheduledAt": scheduled_at,
         "status": status,
-        "actionAt": scheduled_at if status == "MISSED" else None,
+        "actionAt": (
+            scheduled_at if status == "MISSED" else None
+        ),
         "nextReminderAt": None,
-        "medicineSnapshot": {"medicineName": "Metformin Private"},
+        "medicineSnapshot": {
+            "medicineName": "Metformin Private",
+        },
     }
 
 
-def test_family_alerts_returns_only_confirmed_missed_doses(monkeypatch):
+def test_family_alerts_returns_only_confirmed_missed_doses(
+    monkeypatch,
+):
     link_allowed = "a" * 64
     link_blocked = "b" * 64
     link_revoked = "c" * 64
@@ -366,18 +377,31 @@ def test_family_alerts_returns_only_confirmed_missed_doses(monkeypatch):
 
     query = Mock()
     query.stream.return_value = iter(
-        [make_snap(k, v) for k, v in links_store.items()]
+        [
+            make_snap(k, v)
+            for k, v in links_store.items()
+        ]
     )
 
     collection = Mock()
     collection.where.return_value = query
     collection.document.side_effect = (
-        lambda doc_id: Mock(get=lambda: make_snap(doc_id, links_store.get(doc_id)))
+        lambda doc_id: Mock(
+            get=lambda: make_snap(
+                doc_id,
+                links_store.get(doc_id),
+            )
+        )
     )
 
     db = Mock()
     db.collection.return_value = collection
-    monkeypatch.setattr(family_shared.family, "get_firestore_client", lambda: db)
+
+    monkeypatch.setattr(
+        family_shared.family,
+        "get_firestore_client",
+        lambda: db,
+    )
 
     monkeypatch.setattr(
         family_shared.MedicationRepository,
@@ -391,11 +415,14 @@ def test_family_alerts_returns_only_confirmed_missed_doses(monkeypatch):
                 _make_dose("1" * 64, "CANCELLED", NOW),
             ]
             if user.uid == OWNER_UID
-            else [_make_dose("2" * 64, "MISSED", NOW)]
+            else [
+                _make_dose("2" * 64, "MISSED", NOW)
+            ]
         ),
     )
 
     response = Response()
+
     result = family_shared.get_family_alerts(
         user=CurrentUser(uid=CAREGIVER_UID),
         response=response,
@@ -405,17 +432,23 @@ def test_family_alerts_returns_only_confirmed_missed_doses(monkeypatch):
 
     assert response.headers["cache-control"] == "no-store"
     assert len(result.items) == 1
+
     alert = result.items[0]
+
     assert alert.linkId == link_allowed
     assert alert.ownerUid == OWNER_UID
     assert alert.doseId == "f" * 64
     assert alert.status == "MISSED"
+
     dumped = alert.model_dump()
+
     assert "medicineName" not in dumped
     assert "medicineSnapshot" not in dumped
 
 
-def test_family_alerts_with_link_id_checks_permission_and_revocation(monkeypatch):
+def test_family_alerts_with_link_id_checks_permission_and_revocation(
+    monkeypatch,
+):
     mock_family_link(
         monkeypatch,
         permissions={
@@ -432,39 +465,65 @@ def test_family_alerts_with_link_id_checks_permission_and_revocation(monkeypatch
             target_date=TODAY,
             link_id=LINK_ID,
         )
+
     assert exc.value.status_code == 403
 
-    # Revoked mid-read must reject
-    ref = mock_family_link(
+    reference = mock_family_link(
         monkeypatch,
-        permissions={"receiveMissedDoseAlerts": True},
+        permissions={
+            "receiveMissedDoseAlerts": True,
+        },
     )
-    revoked_snap = Mock()
-    revoked_snap.exists = True
-    revoked_snap.to_dict.return_value = {
+
+    revoked_snapshot = Mock()
+    revoked_snapshot.exists = True
+    revoked_snapshot.to_dict.return_value = {
         "ownerUid": OWNER_UID,
         "caregiverUid": CAREGIVER_UID,
         "status": "revoked",
         "permissions": {},
     }
-    ref.get.side_effect = [ref.get.return_value, revoked_snap]
+
+    reference.get.side_effect = [
+        reference.get.return_value,
+        revoked_snapshot,
+    ]
+
     monkeypatch.setattr(
         family_shared.MedicationRepository,
         "list_doses",
-        lambda user, target_date: [_make_dose("f" * 64, "MISSED", NOW)],
+        lambda user, target_date: [
+            _make_dose("f" * 64, "MISSED", NOW)
+        ],
     )
 
-    with pytest.raises(HTTPException) as exc2:
+    with pytest.raises(HTTPException) as exc:
         family_shared.get_family_alerts(
             user=CurrentUser(uid=CAREGIVER_UID),
             response=Response(),
             target_date=TODAY,
             link_id=LINK_ID,
         )
-    assert exc2.value.status_code == 404
+
+    assert exc.value.status_code == 404
 
 
-def test_two_account_family_lifecycle_grant_toggle_and_revoke(monkeypatch):
+# ============================================================
+# KIỂM THỬ LUỒNG FAMILY MỚI
+#
+# VS: caregiver, tạo mã.
+# AB: owner, nhận mã và đồng ý chia sẻ.
+#
+# Sau kết nối:
+# - VS xem dữ liệu thuốc của AB.
+# - Người lạ không truy cập được.
+# - AB có thể thu hồi quyền.
+# - Hủy liên kết chặn toàn bộ quyền truy cập.
+# ============================================================
+
+def test_two_account_family_lifecycle_grant_toggle_and_revoke(
+    monkeypatch,
+):
     from app.api import deps
     from app.api.v1.endpoints import family
 
@@ -474,24 +533,43 @@ def test_two_account_family_lifecycle_grant_toggle_and_revoke(monkeypatch):
     }
 
     class Snap:
-        def __init__(self, doc_id: str, data: dict | None):
+        def __init__(
+            self,
+            doc_id: str,
+            data: dict | None,
+        ):
             self.id = doc_id
-            self._data = dict(data) if data is not None else None
+            self._data = (
+                dict(data)
+                if data is not None
+                else None
+            )
 
         @property
         def exists(self) -> bool:
             return self._data is not None
 
         def to_dict(self):
-            return dict(self._data) if self._data is not None else None
+            return (
+                dict(self._data)
+                if self._data is not None
+                else None
+            )
 
     class DocRef:
-        def __init__(self, col_name: str, doc_id: str):
+        def __init__(
+            self,
+            col_name: str,
+            doc_id: str,
+        ):
             self.col_name = col_name
             self.id = doc_id
 
         def get(self, transaction=None):
-            return Snap(self.id, store[self.col_name].get(self.id))
+            return Snap(
+                self.id,
+                store[self.col_name].get(self.id),
+            )
 
         def create(self, data: dict):
             store[self.col_name][self.id] = dict(data)
@@ -507,22 +585,39 @@ def test_two_account_family_lifecycle_grant_toggle_and_revoke(monkeypatch):
             store[ref.col_name][ref.id].update(updates)
 
     class Query:
-        def __init__(self, col_name: str, filters=None):
+        def __init__(
+            self,
+            col_name: str,
+            filters=None,
+        ):
             self.col_name = col_name
             self.filters = list(filters or [])
 
         def where(self, *, filter):
-            return Query(self.col_name, self.filters + [filter])
+            return Query(
+                self.col_name,
+                self.filters + [filter],
+            )
 
         def stream(self):
-            out = []
-            for doc_id, data in store[self.col_name].items():
-                if all(
-                    flt.op_string == "==" and data.get(flt.field_path) == flt.value
+            result = []
+
+            for doc_id, data in store[
+                self.col_name
+            ].items():
+                matches = all(
+                    flt.op_string == "=="
+                    and data.get(flt.field_path)
+                    == flt.value
                     for flt in self.filters
-                ):
-                    out.append(Snap(doc_id, data))
-            return iter(out)
+                )
+
+                if matches:
+                    result.append(
+                        Snap(doc_id, data)
+                    )
+
+            return iter(result)
 
     class DB:
         def collection(self, col_name: str):
@@ -530,8 +625,14 @@ def test_two_account_family_lifecycle_grant_toggle_and_revoke(monkeypatch):
                 "Col",
                 (),
                 {
-                    "document": lambda _s, doc_id: DocRef(col_name, doc_id),
-                    "where": lambda _s, *, filter: Query(col_name, [filter]),
+                    "document": (
+                        lambda _s, doc_id:
+                        DocRef(col_name, doc_id)
+                    ),
+                    "where": (
+                        lambda _s, *, filter:
+                        Query(col_name, [filter])
+                    ),
                 },
             )()
 
@@ -539,20 +640,41 @@ def test_two_account_family_lifecycle_grant_toggle_and_revoke(monkeypatch):
             return Tx()
 
     db = DB()
-    monkeypatch.setattr(family, "get_firestore_client", lambda: db)
-    monkeypatch.setattr(family.google_firestore, "transactional", lambda fn: fn)
+
+    monkeypatch.setattr(
+        family,
+        "get_firestore_client",
+        lambda: db,
+    )
+
+    monkeypatch.setattr(
+        family.google_firestore,
+        "transactional",
+        lambda fn: fn,
+    )
+
     monkeypatch.setattr(
         family_shared.schedule_repository,
         "list_schedules",
         lambda user: [],
     )
+
+    # Liều thuốc thuộc tài khoản AB.
     monkeypatch.setattr(
         family_shared.MedicationRepository,
         "list_doses",
         lambda user, target_date: (
             [
-                _make_dose("a" * 64, "PENDING", NOW),
-                _make_dose("b" * 64, "MISSED", NOW),
+                _make_dose(
+                    "a" * 64,
+                    "PENDING",
+                    NOW,
+                ),
+                _make_dose(
+                    "b" * 64,
+                    "MISSED",
+                    NOW,
+                ),
             ]
             if user.uid == OWNER_UID
             else []
@@ -560,63 +682,241 @@ def test_two_account_family_lifecycle_grant_toggle_and_revoke(monkeypatch):
     )
 
     tokens = {
-        "tok-owner": {"uid": OWNER_UID},
-        "tok-caregiver": {"uid": CAREGIVER_UID},
-        "tok-stranger": {"uid": "stranger-001"},
+        "tok-owner": {
+            "uid": OWNER_UID,
+        },
+        "tok-caregiver": {
+            "uid": CAREGIVER_UID,
+        },
+        "tok-stranger": {
+            "uid": "stranger-001",
+        },
     }
-    monkeypatch.setattr(deps, "get_firebase_app", lambda: object())
+
+    monkeypatch.setattr(
+        deps,
+        "get_firebase_app",
+        lambda: object(),
+    )
+
     monkeypatch.setattr(
         deps.auth,
         "verify_id_token",
-        lambda token, app=None, check_revoked=False: tokens[token],
+        lambda token, app=None, check_revoked=False:
+            tokens[token],
     )
 
-    owner_headers = {"Authorization": "Bearer tok-owner"}
-    caregiver_headers = {"Authorization": "Bearer tok-caregiver"}
-    stranger_headers = {"Authorization": "Bearer tok-stranger"}
+    owner_headers = {
+        "Authorization": "Bearer tok-owner",
+    }
+
+    caregiver_headers = {
+        "Authorization": "Bearer tok-caregiver",
+    }
+
+    stranger_headers = {
+        "Authorization": "Bearer tok-stranger",
+    }
+
     date_param = TODAY.isoformat()
 
     with TestClient(app) as client:
-        # 1. Owner invites Caregiver; Caregiver accepts -> defaults all False.
-        inv = client.post("/api/v1/family/invitations", headers=owner_headers)
-        assert inv.status_code == 201
-        acc = client.post(
-            "/api/v1/family/invitations/accept",
+
+        # ==============================================
+        # 1. VS TẠO LỜI MỜI
+        # ==============================================
+
+        invitation = client.post(
+            "/api/v1/family/invitations",
             headers=caregiver_headers,
-            json={"code": inv.json()["code"]},
         )
-        assert acc.status_code == 200
-        link_id = acc.json()["linkId"]
 
-        # Caregiver initially blocked from schedules, doses, and linkId alerts.
-        assert client.get(f"/api/v1/family/members/{link_id}/schedules", headers=caregiver_headers).status_code == 403
-        assert client.get(f"/api/v1/family/members/{link_id}/doses?date={date_param}", headers=caregiver_headers).status_code == 403
-        assert client.get(f"/api/v1/family/alerts?date={date_param}&linkId={link_id}", headers=caregiver_headers).status_code == 403
-        assert client.get(f"/api/v1/family/alerts?date={date_param}", headers=caregiver_headers).json()["items"] == []
+        assert invitation.status_code == 201
 
-        # 2. Owner grants all 3 permissions -> Caregiver can view, Stranger still gets 404.
-        grant = client.put(
-            f"/api/v1/family/members/{link_id}/permissions",
+        invitation_code = invitation.json()["code"]
+        invitation_id = invitation.json()["invitationId"]
+
+        stored_invitation = store[
+            "familyInvitations"
+        ][invitation_id]
+
+        assert (
+            stored_invitation["inviterUid"]
+            == CAREGIVER_UID
+        )
+
+        assert (
+            stored_invitation["inviterRole"]
+            == "caregiver"
+        )
+
+        # ==============================================
+        # 2. AB NHẬN LỜI MỜI
+        # ==============================================
+
+        accepted = client.post(
+            "/api/v1/family/invitations/accept",
             headers=owner_headers,
+            json={
+                "code": invitation_code,
+            },
+        )
+
+        assert accepted.status_code == 200
+
+        link_id = accepted.json()["linkId"]
+
+        assert accepted.json()["status"] == "active"
+
+        # ==============================================
+        # 3. KIỂM TRA CHIỀU VAI TRÒ
+        # ==============================================
+
+        saved_link = store["familyLinks"][link_id]
+
+        assert saved_link["ownerUid"] == OWNER_UID
+        assert saved_link["caregiverUid"] == CAREGIVER_UID
+        assert saved_link["status"] == "active"
+
+        # AB đã đồng ý chia sẻ khi kết nối.
+        assert saved_link["permissions"] == {
+            "viewSchedule": True,
+            "viewDoseStatus": True,
+            "receiveMissedDoseAlerts": True,
+        }
+
+        # ==============================================
+        # 4. KIỂM TRA DANH SÁCH FAMILY
+        # ==============================================
+
+        caregiver_members = client.get(
+            "/api/v1/family/members",
+            headers=caregiver_headers,
+        )
+
+        assert caregiver_members.status_code == 200
+
+        caregiver_items = caregiver_members.json()["items"]
+
+        assert len(caregiver_items) == 1
+        assert caregiver_items[0]["role"] == "caregiver"
+        assert caregiver_items[0]["memberUid"] == OWNER_UID
+
+        owner_members = client.get(
+            "/api/v1/family/members",
+            headers=owner_headers,
+        )
+
+        assert owner_members.status_code == 200
+
+        owner_items = owner_members.json()["items"]
+
+        assert len(owner_items) == 1
+        assert owner_items[0]["role"] == "owner"
+        assert owner_items[0]["memberUid"] == CAREGIVER_UID
+
+        # ==============================================
+        # 5. VS XEM LỊCH VÀ LIỀU CỦA AB
+        # ==============================================
+
+        schedule_response = client.get(
+            f"/api/v1/family/members/{link_id}/schedules",
+            headers=caregiver_headers,
+        )
+
+        assert schedule_response.status_code == 200
+
+        dose_response = client.get(
+            f"/api/v1/family/members/{link_id}/doses",
+            headers=caregiver_headers,
+            params={"date": date_param},
+        )
+
+        assert dose_response.status_code == 200
+
+        shared_items = dose_response.json()["items"]
+
+        assert len(shared_items) == 2
+
+        assert {
+            dose["doseId"]
+            for dose in shared_items
+        } == {
+            "a" * 64,
+            "b" * 64,
+        }
+
+        # Không làm lộ thông tin thuốc ngoài
+        # phạm vi DTO được phép chia sẻ.
+        for dose in shared_items:
+            assert "medicineSnapshot" not in dose
+            assert "medicineName" not in dose
+
+        # ==============================================
+        # 6. VS NHẬN CẢNH BÁO TRỄ LIỀU
+        # ==============================================
+
+        alerts_response = client.get(
+            "/api/v1/family/alerts",
+            headers=caregiver_headers,
+            params={"date": date_param},
+        )
+
+        assert alerts_response.status_code == 200
+
+        alerts = alerts_response.json()["items"]
+
+        assert [
+            item["doseId"]
+            for item in alerts
+        ] == ["b" * 64]
+
+        assert alerts[0]["ownerUid"] == OWNER_UID
+
+        # ==============================================
+        # 7. NGƯỜI LẠ KHÔNG ĐƯỢC TRUY CẬP
+        # ==============================================
+
+        stranger_doses = client.get(
+            f"/api/v1/family/members/{link_id}/doses",
+            headers=stranger_headers,
+            params={"date": date_param},
+        )
+
+        assert stranger_doses.status_code == 404
+
+        stranger_alerts = client.get(
+            "/api/v1/family/alerts",
+            headers=stranger_headers,
+            params={
+                "date": date_param,
+                "linkId": link_id,
+            },
+        )
+
+        assert stranger_alerts.status_code == 404
+
+        # ==============================================
+        # 8. VS KHÔNG ĐƯỢC TỰ THAY ĐỔI QUYỀN
+        # ==============================================
+
+        forbidden_update = client.put(
+            f"/api/v1/family/members/{link_id}/permissions",
+            headers=caregiver_headers,
             json={
                 "viewSchedule": True,
                 "viewDoseStatus": True,
-                "receiveMissedDoseAlerts": True,
+                "receiveMissedDoseAlerts": False,
             },
         )
-        assert grant.status_code == 200
 
-        assert client.get(f"/api/v1/family/members/{link_id}/schedules", headers=caregiver_headers).status_code == 200
-        assert len(client.get(f"/api/v1/family/members/{link_id}/doses?date={date_param}", headers=caregiver_headers).json()["items"]) == 2
-        alerts_resp = client.get(f"/api/v1/family/alerts?date={date_param}", headers=caregiver_headers)
-        assert alerts_resp.status_code == 200
-        assert [a["doseId"] for a in alerts_resp.json()["items"]] == ["b" * 64]
+        assert forbidden_update.status_code == 403
 
-        assert client.get(f"/api/v1/family/members/{link_id}/doses?date={date_param}", headers=stranger_headers).status_code == 404
-        assert client.get(f"/api/v1/family/alerts?date={date_param}&linkId={link_id}", headers=stranger_headers).status_code == 404
+        # ==============================================
+        # 9. AB THU HỒI QUYỀN NHẬN CẢNH BÁO
+        # ==============================================
 
-        # 3. Owner turns off alerts permission -> Caregiver loses alert access immediately.
-        turn_off_alerts = client.put(
+        update = client.put(
             f"/api/v1/family/members/{link_id}/permissions",
             headers=owner_headers,
             json={
@@ -625,15 +925,84 @@ def test_two_account_family_lifecycle_grant_toggle_and_revoke(monkeypatch):
                 "receiveMissedDoseAlerts": False,
             },
         )
-        assert turn_off_alerts.status_code == 200
-        assert client.get(f"/api/v1/family/alerts?date={date_param}&linkId={link_id}", headers=caregiver_headers).status_code == 403
-        assert client.get(f"/api/v1/family/alerts?date={date_param}", headers=caregiver_headers).json()["items"] == []
 
-        # 4. Owner revokes family link -> Caregiver loses all access immediately.
-        revoked = client.delete(f"/api/v1/family/members/{link_id}", headers=owner_headers)
+        assert update.status_code == 200
+
+        blocked_alert = client.get(
+            "/api/v1/family/alerts",
+            headers=caregiver_headers,
+            params={
+                "date": date_param,
+                "linkId": link_id,
+            },
+        )
+
+        assert blocked_alert.status_code == 403
+
+        alerts_after_revoke = client.get(
+            "/api/v1/family/alerts",
+            headers=caregiver_headers,
+            params={"date": date_param},
+        )
+
+        assert alerts_after_revoke.status_code == 200
+        assert alerts_after_revoke.json()["items"] == []
+
+        # Lịch và liều vẫn được phép xem.
+        still_allowed = client.get(
+            f"/api/v1/family/members/{link_id}/doses",
+            headers=caregiver_headers,
+            params={"date": date_param},
+        )
+
+        assert still_allowed.status_code == 200
+
+        # ==============================================
+        # 10. AB HỦY LIÊN KẾT
+        # ==============================================
+
+        revoked = client.delete(
+            f"/api/v1/family/members/{link_id}",
+            headers=owner_headers,
+        )
+
         assert revoked.status_code == 200
-        assert client.get(f"/api/v1/family/members/{link_id}/schedules", headers=caregiver_headers).status_code == 404
-        assert client.get(f"/api/v1/family/members/{link_id}/doses?date={date_param}", headers=caregiver_headers).status_code == 404
-        assert client.get(f"/api/v1/family/alerts?date={date_param}&linkId={link_id}", headers=caregiver_headers).status_code == 404
-        assert client.get("/api/v1/family/members", headers=caregiver_headers).json()["items"] == []
-        assert client.get(f"/api/v1/family/alerts?date={date_param}", headers=caregiver_headers).json()["items"] == []
+        assert revoked.json()["status"] == "revoked"
+
+        # ==============================================
+        # 11. VS MẤT TOÀN BỘ QUYỀN SAU HỦY
+        # ==============================================
+
+        schedule_after = client.get(
+            f"/api/v1/family/members/{link_id}/schedules",
+            headers=caregiver_headers,
+        )
+
+        assert schedule_after.status_code == 404
+
+        dose_after = client.get(
+            f"/api/v1/family/members/{link_id}/doses",
+            headers=caregiver_headers,
+            params={"date": date_param},
+        )
+
+        assert dose_after.status_code == 404
+
+        alerts_after = client.get(
+            "/api/v1/family/alerts",
+            headers=caregiver_headers,
+            params={
+                "date": date_param,
+                "linkId": link_id,
+            },
+        )
+
+        assert alerts_after.status_code == 404
+
+        members_after = client.get(
+            "/api/v1/family/members",
+            headers=caregiver_headers,
+        )
+
+        assert members_after.status_code == 200
+        assert members_after.json()["items"] == []

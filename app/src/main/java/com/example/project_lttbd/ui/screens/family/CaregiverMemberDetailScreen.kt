@@ -1,58 +1,46 @@
+
 package com.example.project_lttbd.ui.screens.family
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.project_lttbd.R
-import com.example.project_lttbd.data.remote.dto.DoseUnitDto
-import com.example.project_lttbd.data.remote.dto.ScheduleResponseDto
 import com.example.project_lttbd.data.remote.dto.family.SharedDoseDto
-import com.example.project_lttbd.ui.screens.schedule.ScheduleDoseStatus
 import com.example.project_lttbd.ui.viewmodel.FamilyViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+
+private val Green = Color(0xFF0C756A)
+private val Dark = Color(0xFF173B36)
+private val Muted = Color(0xFF667A76)
+private val Background = Color(0xFFF6FAF9)
+private val BorderColor = Color(0xFFDCEAE6)
+private val Red = Color(0xFFAD3832)
+private val RedBg = Color(0xFFFFEAE8)
+private val Amber = Color(0xFFAD690C)
+private val AmberBg = Color(0xFFFFF3DC)
+
+private val VietnamZone =
+    TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
 
 @Composable
 fun CaregiverMemberDetailScreen(
@@ -63,71 +51,216 @@ fun CaregiverMemberDetailScreen(
     onPermissionsClick: () -> Unit = {},
     familyViewModel: FamilyViewModel = viewModel()
 ) {
+    val member = familyViewModel.members.firstOrNull {
+        it.linkId == linkId
+    }
 
-    val isLoadingMembers = familyViewModel.isLoadingMembers
-    val membersError = familyViewModel.membersError
-    val member = familyViewModel.members.firstOrNull { it.linkId == linkId }
+    val isCaregiver = member?.role == "caregiver"
+    val isOwner = member?.role == "owner"
 
-    val canViewSchedule = member?.permissions?.viewSchedule == true
-    val canViewDoseStatus = member?.permissions?.viewDoseStatus == true
+    val canViewDoses =
+        member?.permissions?.viewDoseStatus == true
 
-    var selectedDate by remember { mutableStateOf(getTodayDateString()) }
-    var showReminderDialog by remember { mutableStateOf(false) }
+    val canViewSchedule =
+        member?.permissions?.viewSchedule == true
 
-    val sharedSchedules = familyViewModel.sharedSchedules
+    var selectedDate by remember(linkId) {
+        mutableStateOf(todayString())
+    }
+
+    var showAllDoses by remember(linkId) {
+        mutableStateOf(false)
+    }
+
+    var showRevokeDialog by remember(linkId) {
+        mutableStateOf(false)
+    }
+
     val sharedDoses = familyViewModel.sharedDoses
-    val isLoadingShared = familyViewModel.isLoadingSharedData
+    val sharedSchedules = familyViewModel.sharedSchedules
+    val loading = familyViewModel.isLoadingSharedData
     val sharedError = familyViewModel.sharedDataError
 
-    // Chỉ gọi API chia sẻ khi danh sách thành viên đã tải xong và thành viên tồn tại với quyền được cấp
-    LaunchedEffect(linkId, selectedDate, member) {
-        if (linkId.isNotBlank() && member != null) {
+    LaunchedEffect(linkId) {
+        if (
+            linkId.isNotBlank() &&
+            familyViewModel.members.none {
+                it.linkId == linkId
+            }
+        ) {
+            familyViewModel.loadMembers()
+        }
+    }
+
+    LaunchedEffect(
+        linkId,
+        selectedDate,
+        member?.role,
+        canViewDoses,
+        canViewSchedule
+    ) {
+        if (isCaregiver && linkId.isNotBlank()) {
             if (canViewSchedule) {
                 familyViewModel.loadSharedSchedules(linkId)
             }
-            if (canViewDoseStatus) {
-                familyViewModel.loadSharedDoses(linkId, selectedDate)
+
+            if (canViewDoses) {
+                familyViewModel.loadSharedDoses(
+                    linkId,
+                    selectedDate
+                )
             }
         }
     }
 
-    val displayUid = if (member != null) {
-        val uid = member.memberUid
-        if (uid.length > 8) "UID: ${uid.take(8)}..." else "UID: $uid"
-    } else {
-        if (linkId.length > 8) "Link: ${linkId.take(8)}..." else "Link: $linkId"
+    val doses = sharedDoses
+        .filter {
+            !it.status.equals(
+                "CANCELLED",
+                ignoreCase = true
+            )
+        }
+        .sortedBy { it.scheduledAt }
+
+    val totalCount = doses.size
+
+    val takenCount = doses.count {
+        it.status.equals("TAKEN", ignoreCase = true)
     }
 
-    val displayRole = if (member != null) {
-        if (member.role == "owner") "Chủ sở hữu lịch" else "Người chăm sóc"
-    } else {
-        "Thành viên liên kết"
+    val missedDoses = doses.filter {
+        it.status.equals("MISSED", ignoreCase = true)
     }
 
-    if (showReminderDialog) {
+    val pendingOverdue = doses.filter {
+        it.status.equals("PENDING", ignoreCase = true) &&
+                parseTime(it.scheduledAt)?.before(Date()) == true
+    }
+
+    val recentActivities = doses
+        .sortedByDescending {
+            it.actionAt ?: it.scheduledAt
+        }
+
+    val hasAlerts = missedDoses.isNotEmpty() ||
+            pendingOverdue.isNotEmpty()
+
+    // XEM TẤT CẢ - CHỈ XEM DỮ LIỆU NGƯỜI ĐƯỢC CHĂM SÓC
+    if (showAllDoses && isCaregiver && canViewDoses) {
         AlertDialog(
-            onDismissRequest = { showReminderDialog = false },
+            onDismissRequest = {
+                showAllDoses = false
+            },
             title = {
-                Text(
-                    text = "Gửi lời nhắc kiểm tra",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Danh sách liều uống",
+                        fontWeight = FontWeight.Bold,
+                        color = Dark
+                    )
+
+                    Text(
+                        text = "Người được chăm sóc · " +
+                                displayDate(selectedDate),
+                        fontSize = 12.sp,
+                        color = Muted
+                    )
+                }
+            },
+            text = {
+                when {
+                    loading -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(100.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(color = Green)
+                        }
+                    }
+
+                    sharedError != null -> {
+                        Text(
+                            text = sharedError,
+                            color = Red
+                        )
+                    }
+
+                    doses.isEmpty() -> {
+                        Text(
+                            text = "Không có liều uống nào " +
+                                    "trong ngày đã chọn.",
+                            color = Muted
+                        )
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 440.dp),
+                            verticalArrangement =
+                                Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(doses) { dose ->
+                                DoseListCard(dose)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showAllDoses = false
+                    }
+                ) {
+                    Text("Đóng", color = Green)
+                }
+            }
+        )
+    }
+
+    if (showRevokeDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!familyViewModel.isRevokingLink) {
+                    showRevokeDialog = false
+                }
+            },
+            title = {
+                Text("Hủy liên kết người thân?")
             },
             text = {
                 Text(
-                    text = "Ứng dụng hiện chưa hỗ trợ gửi lời nhắc trực tiếp đến thiết bị của người thân. Bạn có thể liên hệ với người thân qua điện thoại hoặc ứng dụng nhắn tin.",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = Color(0xFF4B5563),
-                        lineHeight = 20.sp
-                    )
+                    "Sau khi hủy liên kết, dữ liệu thuốc " +
+                            "sẽ không còn được chia sẻ " +
+                            "qua liên kết này."
                 )
             },
             confirmButton = {
-                Button(
-                    onClick = { showReminderDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                TextButton(
+                    enabled = !familyViewModel.isRevokingLink,
+                    onClick = {
+                        familyViewModel.revokeLink(linkId) {
+                            showRevokeDialog = false
+                            onBackClick()
+                        }
+                    }
                 ) {
-                    Text("Đã hiểu")
+                    Text("Hủy liên kết", color = Red)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showRevokeDialog = false
+                    }
+                ) {
+                    Text("Quay lại")
                 }
             }
         )
@@ -136,122 +269,81 @@ fun CaregiverMemberDetailScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFFF6FAF9))
+            .background(Background)
     ) {
-        // Top Bar
+        // HEADER
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(
+                    start = 12.dp,
+                    end = 20.dp,
+                    top = 12.dp,
+                    bottom = 8.dp
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFE8F2F0))
-                    .clickable { onBackClick() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_arrow_back),
-                    contentDescription = "Quay lại",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp)
+            TextButton(onClick = onBackClick) {
+                Text(
+                    "‹",
+                    fontSize = 30.sp,
+                    color = Green
                 )
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Theo dõi người thân",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp
-                    )
-                )
-                Text(
-                    text = displayUid,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = MaterialTheme.colorScheme.secondary,
-                        fontSize = 11.sp
-                    )
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFE8F2F0))
-                    .clickable { onPermissionsClick() },
-                contentAlignment = Alignment.Center
+            Column(
+                modifier = Modifier.weight(1f)
             ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_settings),
-                    contentDescription = "Cài đặt phân quyền",
-                    tint = Color(0xFF0F6053),
-                    modifier = Modifier.size(20.dp)
+                Text(
+                    text = if (isOwner) {
+                        "Người chăm sóc của tôi"
+                    } else {
+                        "Theo dõi người thân"
+                    },
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Dark
+                )
+
+                Text(
+                    text = "Thông tin liên kết gia đình",
+                    fontSize = 12.sp,
+                    color = Muted
                 )
             }
         }
 
-        // Nội dung cuộn
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Trạng thái Tải danh sách thành viên / Lỗi / Hồ sơ thành viên
-            if (isLoadingMembers && member == null) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFE2ECEA))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = "Đang kiểm tra thông tin liên kết...",
-                                style = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFF4B5563))
-                            )
+            if (member == null) {
+                FamilyCard {
+                    if (familyViewModel.isLoadingMembers) {
+                        CircularProgressIndicator(color = Green)
+                    } else {
+                        Text(
+                            text = familyViewModel.membersError
+                                ?: "Không tìm thấy liên kết.",
+                            color = Dark
+                        )
+
+                        TextButton(
+                            onClick = {
+                                familyViewModel.loadMembers()
+                            }
+                        ) {
+                            Text("Tải lại")
                         }
                     }
                 }
-            } else if (membersError != null && member == null) {
-                ErrorCard(
-                    message = membersError,
-                    onRetry = { familyViewModel.loadMembers() }
-                )
-            } else if (member == null) {
-                EmptyStateCard(
-                    message = "Liên kết người thân không tồn tại hoặc đã bị hủy."
-                )
             } else {
-                // Thẻ hồ sơ người thân chính thức
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFE2ECEA))
-                ) {
+                // HỒ SƠ NGƯỜI THÂN
+                FamilyCard {
                     Row(
-                        modifier = Modifier.padding(18.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -262,638 +354,859 @@ fun CaregiverMemberDetailScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "FM",
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                text = "NT",
+                                color = Green,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
 
-                        Spacer(modifier = Modifier.width(14.dp))
+                        Spacer(Modifier.width(12.dp))
 
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = displayUid,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp
-                                )
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "$displayRole • Hồ sơ kết nối",
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    color = Color(0xFF6B7280)
-                                )
-                            )
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFE8F7F2)
+                        Column(
+                            modifier = Modifier.weight(1f)
                         ) {
+                            Text(
+                                text = "Người thân đã liên kết",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                color = Dark
+                            )
+
+                            Text(
+                                text = if (isCaregiver) {
+                                    "Người được chăm sóc"
+                                } else {
+                                    "Người chăm sóc"
+                                },
+                                fontSize = 13.sp,
+                                color = Muted
+                            )
+                        }
+
+                        Text(
+                            text = "Đã liên kết",
+                            fontSize = 11.sp,
+                            color = Green
+                        )
+                    }
+                }
+
+                // MÀN CỦA NGƯỜI ĐƯỢC CHĂM SÓC
+                if (isOwner) {
+                    FamilyCard {
+                        Text(
+                            text = "Bạn là người được chăm sóc",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            color = Dark
+                        )
+
+                        Text(
+                            text = "Người tạo lời mời là người " +
+                                    "chăm sóc bạn. Họ có thể xem " +
+                                    "thông tin thuốc mà bạn đã " +
+                                    "đồng ý chia sẻ.",
+                            color = Muted,
+                            fontSize = 13.sp
+                        )
+
+                        Text(
+                            text = "Bạn tiếp tục quản lý thuốc " +
+                                    "và lịch uống của mình ở " +
+                                    "các tab Thuốc và Lịch uống.",
+                            color = Muted,
+                            fontSize = 13.sp
+                        )
+                    }
+
+                    FamilyCard {
+                        Text(
+                            text = "Quản lý liên kết",
+                            fontWeight = FontWeight.Bold,
+                            color = Dark,
+                            fontSize = 17.sp
+                        )
+
+                        Text(
+                            text = "Bạn có thể ngừng chia sẻ " +
+                                    "dữ liệu bất kỳ lúc nào.",
+                            color = Muted,
+                            fontSize = 13.sp
+                        )
+
+                        OutlinedButton(
+                            onClick = {
+                                showRevokeDialog = true
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Hủy liên kết",
+                                color = Red
+                            )
+                        }
+
+                        familyViewModel.revokeLinkError?.let {
+                            Text(
+                                text = it,
+                                color = Red,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+
+                // DASHBOARD NGƯỜI CHĂM SÓC
+                if (isCaregiver) {
+                    if (!canViewDoses || !canViewSchedule) {
+                        FamilyCard {
+                            Text(
+                                text = "Chưa có đủ quyền theo dõi",
+                                fontWeight = FontWeight.Bold,
+                                color = Dark
+                            )
+
+                            Text(
+                                text = "Liên kết này chưa được " +
+                                        "chia sẻ đầy đủ dữ liệu " +
+                                        "lịch và liều uống.",
+                                color = Muted,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+
+                    if (canViewDoses && loading) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(
+                                color = Green,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+
+                    // CẢNH BÁO TRỄ LIỀU / BỎ LỠ
+                    if (canViewDoses && !loading && hasAlerts) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = RedBg,
+                            border = BorderStroke(1.dp, Red)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement =
+                                    Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = if (
+                                        missedDoses.isNotEmpty()
+                                    ) {
+                                        "⚠ Có ${missedDoses.size} liều bỏ lỡ"
+                                    } else {
+                                        "⚠ Có ${pendingOverdue.size} " +
+                                                "liều cần kiểm tra"
+                                    },
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = Red
+                                )
+
+                                Text(
+                                    text = if (
+                                        missedDoses.isNotEmpty()
+                                    ) {
+                                        "Người thân có liều đã " +
+                                                "được ghi nhận là bỏ lỡ."
+                                    } else {
+                                        "Đã đến giờ uống nhưng " +
+                                                "chưa có xác nhận."
+                                    },
+                                    fontSize = 13.sp,
+                                    color = Dark
+                                )
+
+                                (missedDoses + pendingOverdue)
+                                    .distinctBy { it.doseId }
+                                    .take(2)
+                                    .forEach { dose ->
+                                        Surface(
+                                            color = Color.White,
+                                            shape = RoundedCornerShape(10.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(10.dp),
+                                                horizontalArrangement =
+                                                    Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    "Liều ${formatTime(dose.scheduledAt)}",
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = Dark,
+                                                    fontSize = 13.sp
+                                                )
+
+                                                Text(
+                                                    doseStatus(dose),
+                                                    color = Red,
+                                                    fontSize = 12.sp
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                Text(
+                                    text = "Chức năng gọi điện và gửi " +
+                                            "nhắc FCM cần được xác nhận " +
+                                            "trước khi kích hoạt.",
+                                    fontSize = 12.sp,
+                                    color = Muted
+                                )
+
+                                Row(
+                                    horizontalArrangement =
+                                        Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = {},
+                                        enabled = false,
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Text(
+                                            "Gọi người thân",
+                                            fontSize = 11.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {},
+                                        enabled = false,
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Text(
+                                            "Nhắn kiểm tra",
+                                            fontSize = 11.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // TIẾN ĐỘ HÔM NAY - 3 Ô THEO FIGMA
+                    if (canViewDoses) {
+                        FamilyCard {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement =
+                                    Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_wifi),
-                                    contentDescription = null,
-                                    tint = Color(0xFF0F6053),
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "ĐÃ LIÊN KẾT",
-                                    color = Color(0xFF0F6053),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
+                                    text = if (
+                                        selectedDate == todayString()
+                                    ) {
+                                        "Tiến độ hôm nay"
+                                    } else {
+                                        "Tiến độ ngày đã chọn"
+                                    },
+                                    fontWeight = FontWeight.Bold,
+                                    color = Dark,
+                                    fontSize = 17.sp
                                 )
+
+                                Text(
+                                    text = "$takenCount/$totalCount liều",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Green,
+                                    fontSize = 15.sp
+                                )
+                            }
+
+                            if (doses.isEmpty()) {
+                                Text(
+                                    text = if (loading) {
+                                        "Đang tải liều uống..."
+                                    } else {
+                                        "Chưa có liều uống trong ngày này."
+                                    },
+                                    fontSize = 13.sp,
+                                    color = Muted
+                                )
+                            } else {
+                                doses.chunked(3).forEach { group ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement =
+                                            Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        group.forEach { dose ->
+                                            DoseProgressTile(
+                                                dose = dose,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+
+                                        repeat(3 - group.size) {
+                                            Spacer(
+                                                Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // HOẠT ĐỘNG GẦN ĐÂY
+                    if (canViewDoses) {
+                        Column(
+                            verticalArrangement =
+                                Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement =
+                                    Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Hoạt động gần đây",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Dark
+                                )
+
+                                TextButton(
+                                    onClick = {
+                                        showAllDoses = true
+                                    },
+                                    enabled = !loading
+                                ) {
+                                    Text(
+                                        text = "Xem tất cả",
+                                        color = Green,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+
+                            if (recentActivities.isEmpty()) {
+                                Text(
+                                    text = "Chưa có dữ liệu liều uống " +
+                                            "trong ngày được chọn.",
+                                    color = Muted,
+                                    fontSize = 13.sp
+                                )
+                            } else {
+                                recentActivities.take(3).forEach { dose ->
+                                    RecentActivityRow(dose)
+                                }
+                            }
+                        }
+                    }
+
+                    // ĐỔI NGÀY
+                    if (canViewDoses) {
+                        FamilyCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement =
+                                    Arrangement.SpaceBetween
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        selectedDate = shiftDate(
+                                            selectedDate,
+                                            -1
+                                        )
+                                    }
+                                ) {
+                                    Text(
+                                        "‹",
+                                        fontSize = 27.sp,
+                                        color = Green
+                                    )
+                                }
+
+                                Column(
+                                    horizontalAlignment =
+                                        Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = displayDate(selectedDate),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 17.sp,
+                                        color = Dark
+                                    )
+
+                                    if (selectedDate == todayString()) {
+                                        Text(
+                                            "Hôm nay",
+                                            color = Green,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                }
+
+                                TextButton(
+                                    onClick = {
+                                        selectedDate = shiftDate(
+                                            selectedDate,
+                                            1
+                                        )
+                                    }
+                                ) {
+                                    Text(
+                                        "›",
+                                        fontSize = 27.sp,
+                                        color = Green
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // LỊCH THUỐC - DỊCH ĐƠN VỊ TIẾNG VIỆT
+                    if (canViewSchedule) {
+                        FamilyCard {
+                            Text(
+                                text = "Lịch uống thuốc được chia sẻ",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp,
+                                color = Dark
+                            )
+
+                            if (sharedSchedules.isEmpty()) {
+                                Text(
+                                    text = "Chưa có lịch uống thuốc " +
+                                            "được máy chủ trả về.",
+                                    color = Muted,
+                                    fontSize = 13.sp
+                                )
+                            } else {
+                                sharedSchedules.forEach { schedule ->
+                                    HorizontalDivider(
+                                        color = BorderColor
+                                    )
+
+                                    Text(
+                                        text = "Giờ uống: " +
+                                                schedule.times.joinToString(
+                                                    ", "
+                                                ) { minutes ->
+                                                    String.format(
+                                                        Locale.US,
+                                                        "%02d:%02d",
+                                                        minutes / 60,
+                                                        minutes % 60
+                                                    )
+                                                },
+                                        color = Green,
+                                        fontWeight = FontWeight.Bold
+                                    )
+
+                                    Text(
+                                        text = "Liều lượng: " +
+                                                "${schedule.doseQuantity} " +
+                                                translateDoseUnit(
+                                                    schedule.doseUnit.toString()
+                                                ),
+                                        color = Dark,
+                                        fontSize = 14.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (sharedError != null) {
+                        FamilyCard {
+                            Text(
+                                text = sharedError,
+                                color = Red,
+                                fontSize = 13.sp
+                            )
+
+                            TextButton(
+                                onClick = {
+                                    if (canViewSchedule) {
+                                        familyViewModel.loadSharedSchedules(
+                                            linkId
+                                        )
+                                    }
+                                    if (canViewDoses) {
+                                        familyViewModel.loadSharedDoses(
+                                            linkId,
+                                            selectedDate
+                                        )
+                                    }
+                                }
+                            ) {
+                                Text("Tải lại")
                             }
                         }
                     }
                 }
             }
 
-            // Nút nhắn nhắc nhở
-            OutlinedButton(
-                onClick = { showReminderDialog = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(46.dp),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_message_circle),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Gửi lời nhắc kiểm tra", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
-                }
-            }
-
-            // Section 1: TRẠNG THÁI LIỀU UỐNG CỦA NGƯỜI THÂN
-            Text(
-                text = "Trạng thái liều uống",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp
-                )
-            )
-
-            // Selector ngày hiển thị
-            DateSelectorRow(
-                selectedDate = selectedDate,
-                onPrevDay = { selectedDate = changeDateByDays(selectedDate, -1) },
-                onNextDay = { selectedDate = changeDateByDays(selectedDate, 1) },
-                onTodayClick = { selectedDate = getTodayDateString() }
-            )
-
-            if (isLoadingMembers && member == null) {
-                // Đang tải thông tin thành viên, hiển thị khung chờ thay vì báo thiếu quyền
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(80.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
-            } else if (member == null) {
-                EmptyStateCard(
-                    message = "Không thể kiểm tra quyền do không tìm thấy thông tin liên kết."
-                )
-            } else if (!canViewDoseStatus) {
-                PermissionWarningCard(
-                    message = "Chủ sở hữu chưa cấp quyền xem trạng thái liều uống.",
-                    onSettingsClick = onPermissionsClick
-                )
-            } else {
-                if (isLoadingShared && sharedDoses.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(100.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                    }
-                } else if (sharedError != null && sharedDoses.isEmpty()) {
-                    ErrorCard(
-                        message = sharedError,
-                        onRetry = { familyViewModel.loadSharedDoses(linkId, selectedDate) }
-                    )
-                } else if (sharedDoses.isEmpty()) {
-                    EmptyStateCard(
-                        message = "Không có liều uống thuốc trong ngày ${formatDisplayDate(selectedDate)}."
-                    )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        sharedDoses.forEach { dose ->
-                            SharedDoseItemCard(dose = dose)
-                        }
-                    }
-                }
-            }
-
-            // Section 2: LỊCH UỐNG THUỐC ĐƯỢC CHIA SẺ
-            Text(
-                text = "Lịch uống thuốc được chia sẻ",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp
-                )
-            )
-
-            if (isLoadingMembers && member == null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(80.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
-            } else if (member == null) {
-                EmptyStateCard(
-                    message = "Không thể kiểm tra quyền do không tìm thấy thông tin liên kết."
-                )
-            } else if (!canViewSchedule) {
-                PermissionWarningCard(
-                    message = "Chủ sở hữu chưa cấp quyền xem lịch uống thuốc.",
-                    onSettingsClick = onPermissionsClick
-                )
-            } else {
-                if (isLoadingShared && sharedSchedules.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(100.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                    }
-                } else if (sharedError != null && sharedSchedules.isEmpty()) {
-                    ErrorCard(
-                        message = sharedError,
-                        onRetry = { familyViewModel.loadSharedSchedules(linkId) }
-                    )
-                } else if (sharedSchedules.isEmpty()) {
-                    EmptyStateCard(
-                        message = "Chủ sở hữu chưa có lịch uống thuốc nào được lập."
-                    )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        sharedSchedules.forEach { schedule ->
-                            SharedScheduleItemCard(schedule = schedule)
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(Modifier.height(20.dp))
         }
     }
 }
 
 @Composable
-private fun DateSelectorRow(
-    selectedDate: String,
-    onPrevDay: () -> Unit,
-    onNextDay: () -> Unit,
-    onTodayClick: () -> Unit
+private fun FamilyCard(
+    content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
         color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2ECEA))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFF3F4F6))
-                    .clickable { onPrevDay() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_chevron_left),
-                    contentDescription = "Ngày trước",
-                    tint = Color(0xFF374151),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clickable { onTodayClick() }
-            ) {
-                Text(
-                    text = formatDisplayDate(selectedDate),
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1F2937)
-                    )
-                )
-                if (selectedDate == getTodayDateString()) {
-                    Text(
-                        text = "Hôm nay",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp
-                        )
-                    )
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFF3F4F6))
-                    .clickable { onNextDay() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_chevron_right),
-                    contentDescription = "Ngày sau",
-                    tint = Color(0xFF374151),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SharedDoseItemCard(dose: SharedDoseDto) {
-    val doseStatus = mapDoseStatus(dose.status)
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2ECEA))
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(doseStatus.background),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = doseStatus.symbol,
-                    color = doseStatus.foreground,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Giờ uống: ${formatIsoTime(dose.scheduledAt)}",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
-                        )
-                    )
-                }
-
-                if (!dose.actionAt.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Thực hiện lúc: ${formatIsoTime(dose.actionAt)}",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = Color(0xFF4B5563),
-                            fontSize = 11.sp
-                        )
-                    )
-                }
-
-                if (!dose.nextReminderAt.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Nhắc tiếp theo: ${formatIsoTime(dose.nextReminderAt)}",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = Color(0xFF6B7280),
-                            fontSize = 11.sp
-                        )
-                    )
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = doseStatus.background
-            ) {
-                Text(
-                    text = doseStatus.label,
-                    color = doseStatus.foreground,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp
-                    ),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SharedScheduleItemCard(schedule: ScheduleResponseDto) {
-    val timesText = schedule.times.joinToString(", ") { formatMinuteOfDay(it) }
-    val weekdaysText = formatWeekdays(schedule.weekdays)
-    val quantityText = "${schedule.doseQuantity} ${formatUnit(schedule.doseUnit)}"
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2ECEA))
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(
+            1.dp,
+            BorderColor
+        )
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Giờ uống: $timesText",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                )
-
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = if (schedule.enabled) Color(0xFFE8F7F2) else Color(0xFFF3F4F6)
-                ) {
-                    Text(
-                        text = if (schedule.enabled) "Đang bật" else "Đã tắt",
-                        color = if (schedule.enabled) Color(0xFF0F6053) else Color(0xFF6B7280),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp
-                        ),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-            }
-
-            Text(
-                text = "Liều lượng: $quantityText",
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFF1F2937)
-                )
-            )
-
-            Text(
-                text = "Lịch lặp: $weekdaysText",
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = Color(0xFF4B5563)
-                )
-            )
-
-            if (schedule.mealInstruction.isNotBlank()) {
-                Text(
-                    text = "Hướng dẫn: ${schedule.mealInstruction}",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = Color(0xFF6B7280),
-                        fontSize = 11.sp
-                    )
-                )
-            }
-
-            Text(
-                text = "Ngày bắt đầu: ${schedule.startDate}${if (!schedule.endDate.isNullOrBlank()) " • Kết thúc: ${schedule.endDate}" else ""}",
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = Color(0xFF9CA3AF),
-                    fontSize = 11.sp
-                )
-            )
-        }
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content
+        )
     }
 }
 
 @Composable
-private fun PermissionWarningCard(
-    message: String,
-    onSettingsClick: () -> Unit
+private fun DoseProgressTile(
+    dose: SharedDoseDto,
+    modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFFFEF3C7),
-        border = BorderStroke(1.dp, Color(0xFFFDE68A))
+    val status = dose.status.uppercase()
+
+    val isMissed = status == "MISSED" ||
+            (
+                    status == "PENDING" &&
+                            parseTime(dose.scheduledAt)?.before(Date()) == true
+                    )
+
+    val bgColor = when {
+        status == "TAKEN" -> Color(0xFFE4F5EA)
+        isMissed -> Color(0xFFFFEAE8)
+        else -> Color(0xFFF0F4F4)
+    }
+
+    val textColor = when {
+        status == "TAKEN" -> Green
+        isMissed -> Red
+        else -> Muted
+    }
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(bgColor)
+            .padding(
+                horizontal = 5.dp,
+                vertical = 12.dp
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_shield_check),
-                    contentDescription = null,
-                    tint = Color(0xFF92400E),
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Chưa được cấp quyền",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF92400E)
-                    )
-                )
-            }
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = Color(0xFF78350F),
-                    lineHeight = 18.sp
-                )
-            )
-            TextButton(
-                onClick = onSettingsClick,
-                modifier = Modifier.align(Alignment.End)
-            ) {
-                Text(
-                    text = "Quản lý phân quyền",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        color = Color(0xFF92400E),
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-            }
-        }
+        Text(
+            text = when {
+                status == "TAKEN" -> "✓"
+                isMissed -> "!"
+                else -> "◷"
+            },
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+            color = textColor
+        )
+
+        Text(
+            text = formatTime(dose.scheduledAt),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = textColor
+        )
+
+        Text(
+            text = when {
+                status == "TAKEN" -> "Đã uống"
+                status == "MISSED" -> "Bỏ lỡ"
+                isMissed -> "Cần kiểm tra"
+                else -> doseStatus(dose)
+            },
+            fontSize = 10.sp,
+            color = textColor,
+            textAlign = TextAlign.Center,
+            lineHeight = 13.sp
+        )
     }
 }
 
 @Composable
-private fun EmptyStateCard(message: String) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2ECEA))
+private fun RecentActivityRow(
+    dose: SharedDoseDto
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(
+                    when (dose.status.uppercase()) {
+                        "TAKEN" -> Color(0xFFE4F5EA)
+                        "MISSED" -> RedBg
+                        else -> Color(0xFFEAF3FF)
+                    }
+                ),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    color = Color(0xFF6B7280),
-                    textAlign = TextAlign.Center
-                )
+                text = when (dose.status.uppercase()) {
+                    "TAKEN" -> "✓"
+                    "MISSED" -> "!"
+                    else -> "◷"
+                },
+                color = statusColor(dose.status),
+                fontWeight = FontWeight.Bold
             )
         }
+
+        Spacer(Modifier.width(10.dp))
+
+        Column(
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = doseStatus(dose),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                color = Dark
+            )
+
+            Text(
+                text = "Liều lúc ${formatTime(dose.scheduledAt)}",
+                fontSize = 12.sp,
+                color = Muted
+            )
+        }
+
+        Text(
+            text = formatTime(
+                dose.actionAt ?: dose.scheduledAt
+            ),
+            color = Muted,
+            fontSize = 11.sp
+        )
     }
 }
 
 @Composable
-private fun ErrorCard(
-    message: String,
-    onRetry: () -> Unit
+private fun DoseListCard(
+    dose: SharedDoseDto
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFFFEE2E2),
-        border = BorderStroke(1.dp, Color(0xFFFECDD3))
+        color = Background,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(
+            1.dp,
+            BorderColor
+        )
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Text(
-                text = message,
-                color = Color(0xFFDC2626),
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center
+                text = "Liều lúc ${formatTime(dose.scheduledAt)}",
+                color = Dark,
+                fontWeight = FontWeight.Bold
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(
-                onClick = onRetry,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
-            ) {
-                Text("Tải lại")
+
+            Text(
+                text = doseStatus(dose),
+                color = statusColor(dose.status),
+                fontSize = 13.sp
+            )
+
+            if (dose.actionAt != null) {
+                Text(
+                    text = "Thời điểm ghi nhận: " +
+                            formatTime(dose.actionAt),
+                    color = Muted,
+                    fontSize = 12.sp
+                )
             }
         }
     }
 }
 
-private fun getTodayDateString(): String {
-    val cal = Calendar.getInstance()
-    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-    return sdf.format(cal.time)
-}
-
-private fun formatDisplayDate(dateStr: String): String {
-    return try {
-        val parts = dateStr.split("-")
-        if (parts.size == 3) {
-            "${parts[2]}/${parts[1]}/${parts[0]}"
-        } else dateStr
-    } catch (_: Exception) {
-        dateStr
+private fun translateDoseUnit(
+    unit: String
+): String {
+    return when (unit.trim().uppercase()) {
+        "TABLET", "TABLETS", "TAB" -> "viên"
+        "CAPSULE", "CAPSULES", "CAP" -> "viên nang"
+        "ML", "MILLILITER", "MILLILITERS" -> "ml"
+        "MG", "MILLIGRAM" -> "mg"
+        "DROP", "DROPS" -> "giọt"
+        "SACHET", "SACHETS" -> "gói"
+        "PUFF", "PUFFS" -> "nhát xịt"
+        "PATCH", "PATCHES" -> "miếng dán"
+        "UNIT", "UNITS" -> "đơn vị"
+        else -> unit.lowercase(Locale.ROOT)
     }
 }
 
-private fun changeDateByDays(dateStr: String, days: Int): String {
-    return try {
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val date = sdf.parse(dateStr) ?: return dateStr
-        val cal = Calendar.getInstance()
-        cal.time = date
-        cal.add(Calendar.DAY_OF_MONTH, days)
-        sdf.format(cal.time)
-    } catch (_: Exception) {
-        dateStr
-    }
-}
-
-private fun formatMinuteOfDay(minute: Int): String {
-    val h = minute / 60
-    val m = minute % 60
-    return String.format(Locale.US, "%02d:%02d", h, m)
-}
-
-private fun formatIsoTime(isoString: String?): String {
-    if (isoString.isNullOrBlank()) return ""
-    return try {
-        if (isoString.contains("T")) {
-            val timePart = isoString.split("T")[1]
-            timePart.take(5)
-        } else {
-            isoString.take(5)
-        }
-    } catch (_: Exception) {
-        isoString
-    }
-}
-
-private fun formatUnit(doseUnit: DoseUnitDto): String {
-    return when (doseUnit) {
-        DoseUnitDto.TABLET -> "viên"
-        DoseUnitDto.SACHET -> "gói"
-        DoseUnitDto.ML -> "ml"
-        DoseUnitDto.DROP -> "giọt"
-        DoseUnitDto.DOSE -> "liều"
-    }
-}
-
-private fun formatWeekdays(weekdays: List<Int>): String {
-    if (weekdays.size == 7) return "Hằng ngày"
-    val names = mapOf(
-        1 to "T2",
-        2 to "T3",
-        3 to "T4",
-        4 to "T5",
-        5 to "T6",
-        6 to "T7",
-        7 to "CN"
+private fun todayString(): String {
+    val format = SimpleDateFormat(
+        "yyyy-MM-dd",
+        Locale.US
     )
-    return weekdays.mapNotNull { names[it] }.joinToString(", ")
+    format.timeZone = VietnamZone
+    return format.format(Date())
 }
 
-private fun mapDoseStatus(statusString: String): ScheduleDoseStatus {
-    return when (statusString.uppercase()) {
-        "TAKEN" -> ScheduleDoseStatus.TAKEN
-        "PENDING" -> ScheduleDoseStatus.PENDING
-        "OVERDUE" -> ScheduleDoseStatus.OVERDUE
-        "UNCONFIRMED" -> ScheduleDoseStatus.UNCONFIRMED
-        "SNOOZED" -> ScheduleDoseStatus.SNOOZED
-        "SKIPPED" -> ScheduleDoseStatus.SKIPPED
-        "MISSED" -> ScheduleDoseStatus.MISSED
-        "CANCELLED" -> ScheduleDoseStatus.CANCELLED
-        else -> ScheduleDoseStatus.PENDING
+private fun shiftDate(
+    date: String,
+    offset: Int
+): String {
+    return try {
+        val format = SimpleDateFormat(
+            "yyyy-MM-dd",
+            Locale.US
+        )
+        format.timeZone = VietnamZone
+        format.isLenient = false
+
+        val parsed = format.parse(date) ?: return date
+
+        val calendar = Calendar.getInstance(VietnamZone)
+        calendar.time = parsed
+        calendar.add(Calendar.DAY_OF_MONTH, offset)
+
+        format.format(calendar.time)
+    } catch (_: Exception) {
+        date
+    }
+}
+
+private fun displayDate(
+    date: String
+): String {
+    val parts = date.split("-")
+    return if (parts.size == 3) {
+        "${parts[2]}/${parts[1]}/${parts[0]}"
+    } else {
+        date
+    }
+}
+
+private fun parseTime(
+    value: String?
+): Date? {
+    if (value.isNullOrBlank()) return null
+
+    val patterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+        "yyyy-MM-dd'T'HH:mm:ssXXX",
+        "yyyy-MM-dd'T'HH:mmXXX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSSSSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss"
+    )
+
+    for (pattern in patterns) {
+        try {
+            val parser = SimpleDateFormat(
+                pattern,
+                Locale.US
+            )
+
+            parser.timeZone = TimeZone.getTimeZone("UTC")
+            parser.isLenient = false
+
+            val parsed = parser.parse(value)
+
+            if (parsed != null) {
+                return parsed
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    return null
+}
+
+private fun formatTime(
+    value: String?
+): String {
+    val parsed = parseTime(value)
+        ?: return "--:--"
+
+    val format = SimpleDateFormat(
+        "HH:mm",
+        Locale.US
+    )
+
+    format.timeZone = VietnamZone
+    return format.format(parsed)
+}
+
+private fun doseStatus(
+    dose: SharedDoseDto
+): String {
+    return when (dose.status.uppercase()) {
+        "TAKEN" -> "Đã uống thuốc"
+        "MISSED" -> "Bỏ lỡ liều"
+        "SKIPPED" -> "Đã bỏ qua"
+        "SNOOZED" -> "Đã hoãn"
+        "PENDING" -> {
+            if (
+                parseTime(dose.scheduledAt)
+                    ?.before(Date()) == true
+            ) {
+                "Chưa xác nhận liều"
+            } else {
+                "Chờ uống"
+            }
+        }
+        "CANCELLED" -> "Đã hủy"
+        else -> "Chưa xác định"
+    }
+}
+
+private fun statusColor(
+    status: String
+): Color {
+    return when (status.uppercase()) {
+        "TAKEN" -> Green
+        "MISSED" -> Red
+        "SKIPPED" -> Muted
+        else -> Amber
     }
 }

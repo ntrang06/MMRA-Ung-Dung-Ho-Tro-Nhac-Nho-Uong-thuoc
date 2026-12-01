@@ -43,7 +43,7 @@ InvitationId = Annotated[
 
 
 # ============================================================
-# 1. SCHEMAS
+# SCHEMAS
 # ============================================================
 
 class AcceptInvitationRequest(BaseModel):
@@ -104,7 +104,7 @@ class FamilyPermissionsResponse(BaseModel):
 
 
 # ============================================================
-# 2. HELPERS
+# HELPERS
 # ============================================================
 
 def get_firestore_client():
@@ -124,7 +124,6 @@ def invite_hash(code: str) -> str:
 
 
 def generate_invite_code() -> str:
-    # Mã mời ngẫu nhiên 128 bit.
     return secrets.token_hex(16).upper()
 
 
@@ -132,12 +131,8 @@ def family_link_id(
     owner_uid: str,
     caregiver_uid: str,
 ) -> str:
-    payload = (
-        f"{owner_uid}:{caregiver_uid}"
-    ).encode("utf-8")
-
     return hashlib.sha256(
-        payload
+        f"{owner_uid}:{caregiver_uid}".encode("utf-8")
     ).hexdigest()
 
 
@@ -198,9 +193,11 @@ def snapshot_to_member(
     if current_uid == owner_uid:
         role = "owner"
         member_uid = caregiver_uid
+
     elif current_uid == caregiver_uid:
         role = "caregiver"
         member_uid = owner_uid
+
     else:
         return None
 
@@ -229,12 +226,6 @@ def get_active_link(
     reference,
     current_uid: str,
 ):
-    """
-    Chỉ trả liên kết active khi người gọi
-    là chủ sở hữu hoặc người chăm sóc.
-    Đọc bên trong transaction để chống
-    cập nhật dựa trên trạng thái cũ.
-    """
     snapshot = reference.get(
         transaction=transaction
     )
@@ -259,7 +250,6 @@ def get_active_link(
         data.get("ownerUid"),
         data.get("caregiverUid"),
     }:
-        # Không tiết lộ liên kết của người khác.
         raise family_error(
             "family_not_found",
             "Không tìm thấy liên kết Family.",
@@ -269,113 +259,9 @@ def get_active_link(
     return data
 
 
-def _revoke_pending_invitation(
-    db,
-    invitation_ref,
-    invitation_id: str,
-    actor_uid: str,
-    *,
-    require_owner: bool,
-) -> InvitationActionResponse:
-    """
-    Hủy hoặc từ chối lời mời đang ở trạng thái pending trong transaction.
-    Nếu lời mời đã quá hạn thì cập nhật status = 'expired' trước khi trả lỗi 400.
-    """
-
-    @google_firestore.transactional
-    def update_invitation(transaction):
-        invitation_snapshot = invitation_ref.get(
-            transaction=transaction
-        )
-
-        if not invitation_snapshot.exists:
-            raise family_error(
-                "invitation_not_found",
-                "Không tìm thấy lời mời.",
-                404,
-            )
-
-        invitation = (
-            invitation_snapshot.to_dict() or {}
-        )
-
-        owner_uid = invitation.get("ownerUid")
-
-        if (
-            not isinstance(owner_uid, str)
-            or not owner_uid
-            or "/" in owner_uid
-        ):
-            raise family_error(
-                "invitation_invalid",
-                "Lời mời không hợp lệ.",
-                400,
-            )
-
-        if require_owner:
-            if owner_uid != actor_uid:
-                raise family_error(
-                    "permission_denied",
-                    "Chỉ người tạo lời mời mới có quyền hủy.",
-                    403,
-                )
-        elif owner_uid == actor_uid:
-            raise family_error(
-                "self_invitation",
-                "Chủ lời mời không thể tự từ chối lời mời của mình.",
-                400,
-            )
-
-        if invitation.get("status") != "pending":
-            raise family_error(
-                "invitation_unavailable",
-                "Mã mời đã được sử dụng hoặc thu hồi.",
-                409,
-            )
-
-        now = now_utc()
-
-        if is_invitation_expired(
-            invitation.get("expiresAt"),
-            now,
-        ):
-            transaction.update(
-                invitation_ref,
-                {
-                    "status": "expired",
-                    "updatedAt": now,
-                },
-            )
-            return "expired"
-
-        transaction.update(
-            invitation_ref,
-            {
-                "status": "revoked",
-                "revokedByUid": actor_uid,
-                "revokedAt": now,
-                "updatedAt": now,
-            },
-        )
-        return "revoked"
-
-    outcome = update_invitation(db.transaction())
-
-    if outcome == "expired":
-        raise family_error(
-            "invitation_expired",
-            "Mã mời đã hết hạn.",
-            400,
-        )
-
-    return InvitationActionResponse(
-        invitationId=invitation_id,
-        status="revoked",
-    )
-
-
 # ============================================================
-# 3. POST - TẠO LỜI MỜI
+# CREATE INVITATION
+# Người tạo mã = CAREGIVER
 # ============================================================
 
 @router.post(
@@ -390,6 +276,7 @@ def create_invitation(
     response.headers["Cache-Control"] = "no-store"
 
     now = now_utc()
+
     expires_at = now + timedelta(
         hours=INVITE_TTL_HOURS
     )
@@ -406,7 +293,13 @@ def create_invitation(
         )
 
         reference.create({
+            # Giữ ownerUid để tương thích
+            # với cấu trúc lời mời hiện có.
+            # Đây là UID người tạo lời mời,
+            # không phải chủ sở hữu lịch.
             "ownerUid": user.uid,
+            "inviterUid": user.uid,
+            "inviterRole": "caregiver",
             "inviteCodeHash": invitation_id,
             "status": "pending",
             "createdAt": now,
@@ -425,7 +318,8 @@ def create_invitation(
 
 
 # ============================================================
-# 4. POST - CHẤP NHẬN LỜI MỜI
+# ACCEPT INVITATION
+# Người nhập mã = OWNER (người được chăm sóc)
 # ============================================================
 
 @router.post(
@@ -439,7 +333,9 @@ def accept_invitation(
 ):
     response.headers["Cache-Control"] = "no-store"
 
-    invitation_id = invite_hash(payload.code)
+    invitation_id = invite_hash(
+        payload.code
+    )
 
     try:
         db = get_firestore_client()
@@ -485,12 +381,15 @@ def accept_invitation(
                     400,
                 )
 
-            owner_uid = invitation.get("ownerUid")
+            caregiver_uid = invitation.get(
+                "inviterUid",
+                invitation.get("ownerUid"),
+            )
 
             if (
-                not isinstance(owner_uid, str)
-                or not owner_uid
-                or "/" in owner_uid
+                not isinstance(caregiver_uid, str)
+                or not caregiver_uid
+                or "/" in caregiver_uid
             ):
                 raise family_error(
                     "invitation_invalid",
@@ -498,16 +397,25 @@ def accept_invitation(
                     400,
                 )
 
-            if owner_uid == user.uid:
+            if caregiver_uid == user.uid:
                 raise family_error(
                     "self_invitation",
                     "Không thể tự liên kết với chính mình.",
                     400,
                 )
 
+            # AB là người nhận và sở hữu lịch.
+            owner_uid = user.uid
+
+            # VS là người tạo lời mời và chăm sóc.
             link_id = family_link_id(
                 owner_uid,
-                user.uid,
+                caregiver_uid,
+            )
+
+            reverse_link_id = family_link_id(
+                caregiver_uid,
+                owner_uid,
             )
 
             link_ref = (
@@ -515,15 +423,25 @@ def accept_invitation(
                 .document(link_id)
             )
 
+            reverse_ref = (
+                db.collection("familyLinks")
+                .document(reverse_link_id)
+            )
+
+            # Đọc toàn bộ trước khi ghi trong transaction.
             link_snapshot = link_ref.get(
+                transaction=transaction
+            )
+
+            reverse_snapshot = reverse_ref.get(
                 transaction=transaction
             )
 
             if (
                 link_snapshot.exists
-                and (link_snapshot.to_dict() or {}).get(
-                    "status"
-                ) == "active"
+                and (
+                    link_snapshot.to_dict() or {}
+                ).get("status") == "active"
             ):
                 raise family_error(
                     "family_already_linked",
@@ -531,11 +449,31 @@ def accept_invitation(
                     409,
                 )
 
-            permissions = FamilyPermissions()
+            if (
+                reverse_link_id != link_id
+                and reverse_snapshot.exists
+                and (
+                    reverse_snapshot.to_dict() or {}
+                ).get("status") == "active"
+            ):
+                raise family_error(
+                    "family_already_linked",
+                    "Đã tồn tại liên kết với vai trò ngược. "
+                    "Hãy hủy liên kết cũ trước.",
+                    409,
+                )
+
+            # Quyền được cấp khi AB đã xác nhận
+            # đồng ý chia sẻ trên màn nhập mã.
+            permissions = FamilyPermissions(
+                viewSchedule=True,
+                viewDoseStatus=True,
+                receiveMissedDoseAlerts=True,
+            )
 
             link_data = {
                 "ownerUid": owner_uid,
-                "caregiverUid": user.uid,
+                "caregiverUid": caregiver_uid,
                 "status": "active",
                 "permissions": permissions.model_dump(),
                 "createdAt": now,
@@ -557,8 +495,9 @@ def accept_invitation(
                 invitation_ref,
                 {
                     "status": "accepted",
-                    "acceptedByUid": user.uid,
+                    "acceptedByUid": owner_uid,
                     "acceptedAt": now,
+                    "updatedAt": now,
                 },
             )
 
@@ -581,9 +520,119 @@ def accept_invitation(
 
 
 # ============================================================
-# 4B. POST - TỪ CHỐI LỜI MỜI
+# HELPER: DECLINE / CANCEL INVITATION
 # ============================================================
 
+def revoke_pending_invitation(
+    db,
+    invitation_ref,
+    invitation_id: str,
+    actor_uid: str,
+    require_creator: bool,
+) -> InvitationActionResponse:
+
+    @google_firestore.transactional
+    def revoke(transaction):
+        snapshot = invitation_ref.get(
+            transaction=transaction
+        )
+
+        if not snapshot.exists:
+            raise family_error(
+                "invitation_not_found",
+                "Không tìm thấy lời mời.",
+                404,
+            )
+
+        data = snapshot.to_dict() or {}
+
+        creator_uid = data.get(
+            "inviterUid",
+            data.get("ownerUid"),
+        )
+
+        if (
+            not isinstance(creator_uid, str)
+            or not creator_uid
+            or "/" in creator_uid
+        ):
+            raise family_error(
+                "invitation_invalid",
+                "Lời mời không hợp lệ.",
+                400,
+            )
+
+        if require_creator:
+            if creator_uid != actor_uid:
+                raise family_error(
+                    "permission_denied",
+                    "Chỉ người tạo lời mời mới được hủy.",
+                    403,
+                )
+
+        elif creator_uid == actor_uid:
+            raise family_error(
+                "self_invitation",
+                "Không thể tự từ chối lời mời.",
+                400,
+            )
+
+        if data.get("status") != "pending":
+            raise family_error(
+                "invitation_unavailable",
+                "Lời mời không còn hiệu lực.",
+                409,
+            )
+
+        now = now_utc()
+
+        if is_invitation_expired(
+            data.get("expiresAt"),
+            now,
+        ):
+            transaction.update(
+                invitation_ref,
+                {
+                    "status": "expired",
+                    "updatedAt": now,
+                },
+            )
+
+            return "expired"
+
+        transaction.update(
+            invitation_ref,
+            {
+                "status": "revoked",
+                "revokedByUid": actor_uid,
+                "revokedAt": now,
+                "updatedAt": now,
+            },
+        )
+
+        return "revoked"
+
+    # Đã sửa lỗi FakeDocRef._client.
+    result = revoke(
+        db.transaction()
+    )
+
+    if result == "expired":
+        raise family_error(
+            "invitation_expired",
+            "Mã mời đã hết hạn.",
+            400,
+        )
+
+    return InvitationActionResponse(
+        invitationId=invitation_id,
+        status="revoked",
+    )
+
+
+# ============================================================
+# DECLINE INVITATION
+# ============================================================
 
 @router.post(
     "/invitations/decline",
@@ -596,22 +645,24 @@ def decline_invitation(
 ):
     response.headers["Cache-Control"] = "no-store"
 
-    invitation_id = invite_hash(payload.code)
+    invitation_id = invite_hash(
+        payload.code
+    )
 
     try:
         db = get_firestore_client()
 
-        invitation_ref = (
+        ref = (
             db.collection("familyInvitations")
             .document(invitation_id)
         )
 
-        return _revoke_pending_invitation(
+        return revoke_pending_invitation(
             db,
-            invitation_ref,
+            ref,
             invitation_id,
             user.uid,
-            require_owner=False,
+            require_creator=False,
         )
 
     except HTTPException:
@@ -622,9 +673,8 @@ def decline_invitation(
 
 
 # ============================================================
-# 4C. DELETE - HỦY LỜI MỜI ĐÃ TẠO
+# CANCEL INVITATION
 # ============================================================
-
 
 @router.delete(
     "/invitations/{invitation_id}",
@@ -640,17 +690,17 @@ def cancel_invitation(
     try:
         db = get_firestore_client()
 
-        invitation_ref = (
+        ref = (
             db.collection("familyInvitations")
             .document(invitation_id)
         )
 
-        return _revoke_pending_invitation(
+        return revoke_pending_invitation(
             db,
-            invitation_ref,
+            ref,
             invitation_id,
             user.uid,
-            require_owner=True,
+            require_creator=True,
         )
 
     except HTTPException:
@@ -661,7 +711,7 @@ def cancel_invitation(
 
 
 # ============================================================
-# 5. GET - DANH SÁCH FAMILY
+# GET FAMILY MEMBERS
 # ============================================================
 
 @router.get(
@@ -680,13 +730,17 @@ def list_family_members(
 
         owned = collection.where(
             filter=FieldFilter(
-                "ownerUid", "==", user.uid
+                "ownerUid",
+                "==",
+                user.uid,
             )
         ).stream()
 
         caring = collection.where(
             filter=FieldFilter(
-                "caregiverUid", "==", user.uid
+                "caregiverUid",
+                "==",
+                user.uid,
             )
         ).stream()
 
@@ -713,7 +767,8 @@ def list_family_members(
 
 
 # ============================================================
-# 6. PUT - THAY ĐỔI QUYỀN FAMILY
+# UPDATE PERMISSIONS
+# Giữ API để AB có thể thu hồi quyền về sau.
 # ============================================================
 
 @router.put(
@@ -744,12 +799,10 @@ def update_family_permissions(
                 user.uid,
             )
 
-            # Chỉ chủ sở hữu lịch uống được
-            # cấp hoặc thu hồi quyền chia sẻ.
             if data.get("ownerUid") != user.uid:
                 raise family_error(
                     "permission_denied",
-                    "Chỉ chủ sở hữu được thay đổi quyền.",
+                    "Chỉ chủ sở hữu lịch được thay đổi quyền.",
                     403,
                 )
 
@@ -769,7 +822,7 @@ def update_family_permissions(
                 permissions=payload,
             )
 
-        result = update(
+        return update(
             db.transaction()
         )
 
@@ -779,11 +832,9 @@ def update_family_permissions(
     except GoogleAPICallError:
         raise unavailable() from None
 
-    return result
-
 
 # ============================================================
-# 7. DELETE - THU HỒI LIÊN KẾT FAMILY
+# REVOKE FAMILY LINK
 # ============================================================
 
 @router.delete(
@@ -815,9 +866,6 @@ def revoke_family_link(
 
             now = now_utc()
 
-            # Soft delete để giữ nhật ký trạng thái.
-            # Các API đọc dữ liệu phải kiểm tra
-            # status active trước khi cho truy cập.
             transaction.update(
                 reference,
                 {
