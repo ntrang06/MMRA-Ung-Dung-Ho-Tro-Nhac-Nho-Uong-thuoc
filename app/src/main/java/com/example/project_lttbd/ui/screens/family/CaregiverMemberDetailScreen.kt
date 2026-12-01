@@ -436,6 +436,23 @@ fun CaregiverMemberDetailScreen(
                             fontSize = 13.sp
                         )
 
+                        Button(
+                            onClick = onPermissionsClick,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Green
+                            )
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_settings),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Quản lý quyền chia sẻ")
+                        }
+
                         OutlinedButton(
                             onClick = {
                                 showRevokeDialog = true
@@ -475,6 +492,10 @@ fun CaregiverMemberDetailScreen(
                                 color = Muted,
                                 fontSize = 13.sp
                             )
+
+                            TextButton(onClick = onPermissionsClick) {
+                                Text("Xem chi tiết quyền chia sẻ", color = Green)
+                            }
                         }
                     }
 

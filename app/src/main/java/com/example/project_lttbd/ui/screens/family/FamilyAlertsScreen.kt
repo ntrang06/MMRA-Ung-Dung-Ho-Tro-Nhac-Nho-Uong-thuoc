@@ -39,14 +39,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.project_lttbd.R
-import com.example.project_lttbd.data.mock.CaregiverAlert
 import com.example.project_lttbd.data.model.UserProfileManager
 import com.example.project_lttbd.ui.viewmodel.FamilyViewModel
 
 @Composable
 fun FamilyAlertsScreen(
     onBackClick: () -> Unit,
-    onAlertClick: (CaregiverAlert) -> Unit = {},
+    onAlertClick: (linkId: String) -> Unit = {},
     modifier: Modifier = Modifier,
     familyViewModel: FamilyViewModel = viewModel()
 ) {
@@ -177,7 +176,14 @@ fun FamilyAlertsScreen(
             } else if (alerts.isNotEmpty()) {
                 alerts.forEach { alert ->
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                if (alert.linkId.isNotBlank()) {
+                                    onAlertClick(alert.linkId)
+                                }
+                            },
                         shape = RoundedCornerShape(16.dp),
                         color = Color.White,
                         border = BorderStroke(1.dp, Color(0xFFFCA5A5))

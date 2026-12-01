@@ -1245,6 +1245,11 @@ fun MMRANavHost(
                     navController.navigate(
                         MMRADestinations.MY_ACCOUNT
                     )
+                },
+                onPermissionsClick = { linkId ->
+                    navController.navigate(
+                        MMRADestinations.familyPermissions(linkId)
+                    )
                 }
             )
         }
@@ -1360,10 +1365,10 @@ fun MMRANavHost(
                 onBackClick = {
                     navController.popBackStack()
                 },
-                onAlertClick = { alert ->
+                onAlertClick = { linkId ->
                     navController.navigate(
                         MMRADestinations.familyMemberDetail(
-                            alert.memberId
+                            linkId
                         )
                     )
                 }
