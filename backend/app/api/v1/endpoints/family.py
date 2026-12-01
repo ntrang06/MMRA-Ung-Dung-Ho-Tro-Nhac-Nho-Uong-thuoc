@@ -12,6 +12,7 @@ from fastapi import (
     Response,
     status,
 )
+from firebase_admin import auth as firebase_auth
 from firebase_admin import firestore
 from google.api_core.exceptions import GoogleAPICallError
 from google.cloud import firestore as google_firestore
@@ -86,6 +87,8 @@ class FamilyMemberResponse(BaseModel):
     memberUid: str
     status: str
     permissions: FamilyPermissions
+    memberDisplayName: str | None = None
+    memberAvatarUrl: str | None = None
 
 
 class FamilyMembersResponse(BaseModel):
@@ -173,6 +176,82 @@ def is_invitation_expired(
         return True
 
     return expires_at <= now
+
+
+MAX_MEMBER_AVATAR_URL_LENGTH = 250_000
+
+
+def _sanitize_avatar_url(value) -> str | None:
+    if not isinstance(value, str):
+        return None
+    trimmed = value.strip()
+    if not trimmed or len(trimmed) > MAX_MEMBER_AVATAR_URL_LENGTH:
+        return None
+    lower = trimmed.lower()
+    if (
+        lower.startswith("https://")
+        or lower.startswith("http://")
+        or lower.startswith("data:image/")
+    ):
+        return trimmed
+    return None
+
+
+def _resolve_member_profile(
+    db,
+    member_uid: str,
+) -> tuple[str | None, str | None]:
+    display_name: str | None = None
+    avatar_url: str | None = None
+
+    try:
+        user_snapshot = (
+            db.collection("users")
+            .document(member_uid)
+            .get()
+        )
+        if getattr(user_snapshot, "exists", False):
+            user_data = user_snapshot.to_dict() or {}
+            raw_name = user_data.get("displayName")
+            if isinstance(raw_name, str) and raw_name.strip():
+                display_name = raw_name.strip()
+            avatar_url = _sanitize_avatar_url(
+                user_data.get("avatarUrl")
+            )
+    except Exception:
+        logger.debug(
+            "Unable to read Firestore profile for family member.",
+            exc_info=True,
+        )
+
+    if display_name is None or avatar_url is None:
+        try:
+            auth_user = firebase_auth.get_user(
+                member_uid,
+                app=get_firebase_app(),
+            )
+            if display_name is None:
+                raw_auth_name = getattr(
+                    auth_user,
+                    "display_name",
+                    None,
+                )
+                if (
+                    isinstance(raw_auth_name, str)
+                    and raw_auth_name.strip()
+                ):
+                    display_name = raw_auth_name.strip()
+            if avatar_url is None:
+                avatar_url = _sanitize_avatar_url(
+                    getattr(auth_user, "photo_url", None)
+                )
+        except Exception:
+            logger.debug(
+                "Unable to read Firebase Auth profile for family member.",
+                exc_info=True,
+            )
+
+    return display_name, avatar_url
 
 
 def snapshot_to_member(
@@ -745,6 +824,10 @@ def list_family_members(
         ).stream()
 
         members_by_id = {}
+        profile_cache: dict[
+            str,
+            tuple[str | None, str | None],
+        ] = {}
 
         for snapshot in list(owned) + list(caring):
             member = snapshot_to_member(
@@ -753,7 +836,24 @@ def list_family_members(
             )
 
             if member is not None:
-                members_by_id[member.linkId] = member
+                if member.memberUid not in profile_cache:
+                    profile_cache[member.memberUid] = (
+                        _resolve_member_profile(
+                            db,
+                            member.memberUid,
+                        )
+                    )
+                display_name, avatar_url = profile_cache[
+                    member.memberUid
+                ]
+                members_by_id[member.linkId] = (
+                    member.model_copy(
+                        update={
+                            "memberDisplayName": display_name,
+                            "memberAvatarUrl": avatar_url,
+                        }
+                    )
+                )
 
         return FamilyMembersResponse(
             items=sorted(

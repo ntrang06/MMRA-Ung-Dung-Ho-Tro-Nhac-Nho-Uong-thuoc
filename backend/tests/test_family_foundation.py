@@ -544,3 +544,125 @@ def test_accept_invitation_rejects_expired_self_and_duplicate_links(monkeypatch)
         )
         assert r_dup.status_code == 409
         assert r_dup.json()["detail"]["code"] == "family_already_linked"
+
+
+def test_list_family_members_includes_member_name_and_avatar(monkeypatch):
+    from fastapi import Response
+    from app.api.deps import CurrentUser
+    from app.api.v1.endpoints import family
+
+    link_id = "f" * 64
+    link_snap = Mock()
+    link_snap.exists = True
+    link_snap.id = link_id
+    link_snap.to_dict.return_value = {
+        "ownerUid": "owner-001",
+        "caregiverUid": "caregiver-001",
+        "status": "active",
+        "permissions": {
+            "viewSchedule": True,
+            "viewDoseStatus": True,
+            "receiveMissedDoseAlerts": True,
+        },
+    }
+
+    user_snap = Mock()
+    user_snap.exists = True
+    user_snap.to_dict.return_value = {
+        "displayName": "Nguyễn Minh An",
+        "avatarUrl": "data:image/jpeg;base64,AAAA",
+    }
+
+    links_col = Mock()
+    links_col.where.side_effect = [
+        Mock(stream=lambda: iter([])),
+        Mock(stream=lambda: iter([link_snap])),
+    ]
+
+    users_col = Mock()
+    users_col.document.return_value = Mock(get=lambda: user_snap)
+
+    db = Mock()
+
+    def collection_side_effect(name):
+        if name == "familyLinks":
+            return links_col
+        if name == "users":
+            return users_col
+        return Mock()
+
+    db.collection.side_effect = collection_side_effect
+    monkeypatch.setattr(family, "get_firestore_client", lambda: db)
+
+    response = Response()
+    result = family.list_family_members(
+        user=CurrentUser(uid="caregiver-001"),
+        response=response,
+    )
+
+    assert len(result.items) == 1
+    item = result.items[0]
+    assert item.memberUid == "owner-001"
+    assert item.memberDisplayName == "Nguyễn Minh An"
+    assert item.memberAvatarUrl == "data:image/jpeg;base64,AAAA"
+
+
+def test_list_family_members_falls_back_to_firebase_auth_profile(monkeypatch):
+    from fastapi import Response
+    from app.api.deps import CurrentUser
+    from app.api.v1.endpoints import family
+
+    link_id = "e" * 64
+    link_snap = Mock()
+    link_snap.exists = True
+    link_snap.id = link_id
+    link_snap.to_dict.return_value = {
+        "ownerUid": "owner-002",
+        "caregiverUid": "caregiver-002",
+        "status": "active",
+        "permissions": {},
+    }
+
+    missing_user_snap = Mock()
+    missing_user_snap.exists = False
+    missing_user_snap.to_dict.return_value = None
+
+    links_col = Mock()
+    links_col.where.side_effect = [
+        Mock(stream=lambda: iter([])),
+        Mock(stream=lambda: iter([link_snap])),
+    ]
+
+    users_col = Mock()
+    users_col.document.return_value = Mock(get=lambda: missing_user_snap)
+
+    db = Mock()
+
+    def collection_side_effect(name):
+        if name == "familyLinks":
+            return links_col
+        if name == "users":
+            return users_col
+        return Mock()
+
+    db.collection.side_effect = collection_side_effect
+    monkeypatch.setattr(family, "get_firestore_client", lambda: db)
+    monkeypatch.setattr(family, "get_firebase_app", lambda: object())
+    monkeypatch.setattr(
+        family.firebase_auth,
+        "get_user",
+        lambda uid, app=None: Mock(
+            display_name="Trần Thị Hoa",
+            photo_url="https://lh3.googleusercontent.com/a/hoa-avatar",
+        ),
+    )
+
+    result = family.list_family_members(
+        user=CurrentUser(uid="caregiver-002"),
+        response=Response(),
+    )
+
+    assert len(result.items) == 1
+    item = result.items[0]
+    assert item.memberDisplayName == "Trần Thị Hoa"
+    assert item.memberAvatarUrl == "https://lh3.googleusercontent.com/a/hoa-avatar"

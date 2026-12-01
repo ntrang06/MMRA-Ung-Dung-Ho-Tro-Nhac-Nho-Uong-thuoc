@@ -1,6 +1,7 @@
 package com.example.project_lttbd.ui.screens.family
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -111,12 +114,22 @@ fun FamilyAlertsScreen(
                         .background(Color(0xFFDDF2EE)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = UserProfileManager.getInitials(),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 13.sp
-                    )
+                    val ownAvatar = UserProfileManager.currentAvatarBitmap
+                    if (ownAvatar != null) {
+                        Image(
+                            bitmap = ownAvatar.asImageBitmap(),
+                            contentDescription = "Ảnh đại diện tài khoản",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text(
+                            text = UserProfileManager.getInitials(),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 13.sp
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
