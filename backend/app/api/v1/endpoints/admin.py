@@ -11,7 +11,7 @@ from fastapi import (
     Response,
     status,
 )
-from firebase_admin import firestore
+from firebase_admin import auth as firebase_auth, firestore
 from google.api_core.exceptions import GoogleAPICallError
 from google.cloud import firestore as google_firestore
 from pydantic import (
@@ -643,3 +643,189 @@ def list_admin_audit_logs(
     logs.sort(key=lambda log: (log.createdAt, log.logId), reverse=True)
 
     return AdminAuditLogsResponse(items=logs[:limit])
+
+
+# ============================================================
+# 10. W08 - QUẢN LÝ NGƯỜI DÙNG (FIREBASE AUTH)
+# ============================================================
+
+
+class UserListItemResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    uid: str
+    email: str | None = None
+    displayName: str | None = None
+    disabled: bool
+    emailVerified: bool
+    createdAt: datetime | None = None
+    lastSignInAt: datetime | None = None
+    isAdmin: bool
+
+
+class UsersListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[UserListItemResponse]
+
+
+class UserStatusUpdateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    disabled: bool
+
+
+def _user_record_to_response(user_record: Any) -> UserListItemResponse:
+    meta = getattr(user_record, "metadata", None)
+    created_at = None
+    last_sign_in_at = None
+    if meta:
+        if getattr(meta, "creation_timestamp", None):
+            created_at = datetime.fromtimestamp(
+                meta.creation_timestamp / 1000.0, tz=timezone.utc
+            )
+        if getattr(meta, "last_sign_in_timestamp", None):
+            last_sign_in_at = datetime.fromtimestamp(
+                meta.last_sign_in_timestamp / 1000.0, tz=timezone.utc
+            )
+
+    claims = getattr(user_record, "custom_claims", None) or {}
+    is_admin = claims.get("admin") is True
+
+    return UserListItemResponse(
+        uid=user_record.uid,
+        email=user_record.email,
+        displayName=user_record.display_name,
+        disabled=bool(user_record.disabled),
+        emailVerified=bool(user_record.email_verified),
+        createdAt=created_at,
+        lastSignInAt=last_sign_in_at,
+        isAdmin=is_admin,
+    )
+
+
+@router.get(
+    "/users",
+    response_model=UsersListResponse,
+)
+def list_users(
+    admin: AdminUser,
+    response: Response,
+    search: Annotated[
+        str | None,
+        Query(max_length=100),
+    ] = None,
+    disabled: Annotated[
+        bool | None,
+        Query(),
+    ] = None,
+):
+    """W08: Lấy danh sách người dùng từ Firebase Authentication."""
+    response.headers["Cache-Control"] = "no-store"
+
+    try:
+        page = firebase_auth.list_users()
+        users = []
+        for user_record in page.users:
+            item = _user_record_to_response(user_record)
+            if disabled is not None and item.disabled is not disabled:
+                continue
+            if search:
+                needle = search.strip().casefold()
+                haystack = " ".join(
+                    [
+                        item.uid,
+                        item.email or "",
+                        item.displayName or "",
+                    ]
+                ).casefold()
+                if needle not in haystack:
+                    continue
+            users.append(item)
+
+        users.sort(
+            key=lambda u: u.createdAt or datetime.min.replace(tzinfo=timezone.utc),
+            reverse=True,
+        )
+        return UsersListResponse(items=users)
+    except Exception as error:
+        logger.error("List users failed: %s", type(error).__name__)
+        raise admin_unavailable() from None
+
+
+@router.get(
+    "/users/{uid}",
+    response_model=UserListItemResponse,
+)
+def get_user_detail(
+    uid: str,
+    admin: AdminUser,
+    response: Response,
+):
+    """W08: Lấy chi tiết người dùng theo UID từ Firebase Authentication."""
+    response.headers["Cache-Control"] = "no-store"
+
+    try:
+        user_record = firebase_auth.get_user(uid)
+        return _user_record_to_response(user_record)
+    except firebase_auth.UserNotFoundError:
+        raise admin_error(
+            "user_not_found",
+            "Không tìm thấy người dùng.",
+            404,
+        ) from None
+    except Exception as error:
+        logger.error("Get user detail failed: %s", type(error).__name__)
+        raise admin_unavailable() from None
+
+
+@router.patch(
+    "/users/{uid}/status",
+    response_model=UserListItemResponse,
+)
+def update_user_status(
+    uid: str,
+    payload: UserStatusUpdateInput,
+    admin: AdminUser,
+    response: Response,
+):
+    """W08: Cập nhật trạng thái Active/Inactive (disabled) của người dùng và ghi audit log."""
+    response.headers["Cache-Control"] = "no-store"
+
+    if admin.uid == uid and payload.disabled:
+        raise admin_error(
+            "self_disable_forbidden",
+            "Không thể tự vô hiệu hóa tài khoản quản trị của chính mình.",
+            400,
+        )
+
+    try:
+        user_record = firebase_auth.update_user(uid, disabled=payload.disabled)
+        updated_item = _user_record_to_response(user_record)
+
+        log_id = uuid4().hex
+        now = now_utc()
+        audit_data = {
+            "actorUid": admin.uid,
+            "action": "UPDATE_USER_STATUS",
+            "resourceType": "users",
+            "resourceId": uid,
+            "createdAt": now,
+        }
+
+        db = get_firestore_client()
+        audit_ref = db.collection(ADMIN_AUDIT_LOGS_COLLECTION).document(log_id)
+        audit_ref.set(audit_data)
+
+        return updated_item
+    except firebase_auth.UserNotFoundError:
+        raise admin_error(
+            "user_not_found",
+            "Không tìm thấy người dùng.",
+            404,
+        ) from None
+    except HTTPException:
+        raise
+    except Exception as error:
+        logger.error("Update user status failed: %s", type(error).__name__)
+        raise admin_unavailable() from None
