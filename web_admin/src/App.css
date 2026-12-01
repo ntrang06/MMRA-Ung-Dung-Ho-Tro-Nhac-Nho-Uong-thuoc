@@ -63,6 +63,13 @@
   font-weight: 700;
 }
 
+.brand-logo {
+  flex: 0 0 40px;
+  object-fit: contain;
+  background: transparent;
+  color: transparent;
+}
+
 .brand-text {
   display: flex;
   flex-direction: column;
