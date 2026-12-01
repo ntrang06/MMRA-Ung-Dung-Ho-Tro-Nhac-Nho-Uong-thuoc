@@ -1,10 +1,10 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { auth, googleProvider } from "./firebase/config";
 import { signInWithPopup, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "firebase/auth";
 import { apiFetch } from "./api/client";
 import "./App.css";
 
-type Page = "dashboard" | "medicines" | "audit";
+type Page = "dashboard" | "medicines" | "audit" | "users";
 
 type MenuItem = {
   id: Page;
@@ -16,12 +16,14 @@ const menuItems: MenuItem[] = [
   { id: "dashboard", label: "Tổng quan", icon: "▦" },
   { id: "medicines", label: "Danh mục thuốc", icon: "▤" },
   { id: "audit", label: "Nhật ký quản trị", icon: "◷" },
+  { id: "users", label: "Quản lý người dùng", icon: "👤" },
 ];
 
 const pageTitles: Record<Page, string> = {
   dashboard: "Tổng quan hệ thống",
   medicines: "Quản lý danh mục thuốc",
   audit: "Nhật ký quản trị",
+  users: "Quản lý người dùng",
 };
 
 interface AdminSummary {
@@ -51,6 +53,17 @@ interface AuditLogItem {
   resourceType: string;
   resourceId: string;
   createdAt: string;
+}
+
+interface UserListItem {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  disabled: boolean;
+  emailVerified: boolean;
+  createdAt: string | null;
+  lastSignInAt: string | null;
+  isAdmin: boolean;
 }
 
 function EmptyState({
@@ -91,7 +104,6 @@ function DashboardPage() {
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : "Không tải được thống kê hệ thống.";
         setSummaryError(message);
-        // Giữ nguyên summary cũ nếu đã có (stale-while-error) để tránh hiển thị 0/trống giả tạo
       })
       .finally(() => {
         setLoadingSummary(false);
@@ -103,7 +115,6 @@ function DashboardPage() {
       })
       .catch((err: unknown) => {
         console.error("Lỗi tải nhật ký gần đây", err);
-        // Giữ nguyên recentLogs cũ nếu có
       })
       .finally(() => {
         setLoadingLogs(false);
@@ -139,25 +150,37 @@ function DashboardPage() {
 
       <div className="stats-grid">
         <div className="stat-card">
-          <span>Tổng số thuốc trong danh mục</span>
+          <div className="stat-card-top">
+            <span>Tổng số thuốc trong danh mục</span>
+            <span className="stat-card-icon">💊</span>
+          </div>
           <strong>{loadingSummary && !summary ? "..." : summary?.totalMedicines ?? 0}</strong>
           <small>Danh mục dùng chung toàn hệ thống</small>
         </div>
 
         <div className="stat-card">
-          <span>Thuốc đang hoạt động</span>
+          <div className="stat-card-top">
+            <span>Thuốc đang hoạt động</span>
+            <span className="stat-card-icon">✓</span>
+          </div>
           <strong>{loadingSummary && !summary ? "..." : summary?.activeMedicines ?? 0}</strong>
           <small>Đang hiển thị trên hệ thống</small>
         </div>
 
         <div className="stat-card">
-          <span>Tổng số nhật ký quản trị</span>
+          <div className="stat-card-top">
+            <span>Tổng số nhật ký quản trị</span>
+            <span className="stat-card-icon">🕒</span>
+          </div>
           <strong>{loadingSummary && !summary ? "..." : summary?.totalAuditLogs ?? 0}</strong>
           <small>Ghi nhận thao tác Admin</small>
         </div>
 
-        <div className="stat-card">
-          <span>Trạng thái API Backend</span>
+        <div className="stat-card health-card">
+          <div className="stat-card-top">
+            <span>Trạng thái API Backend</span>
+            <span className="stat-card-icon">⚡</span>
+          </div>
           <strong>{loadingSummary && !summary ? "..." : summary?.apiStatus === "healthy" ? "Khỏe mạnh (Healthy)" : summary?.apiStatus || "Ổn định"}</strong>
           <small>FastAPI Admin API</small>
         </div>
@@ -197,9 +220,9 @@ function DashboardPage() {
                       </span>
                     </td>
                     <td>{log.resourceType}</td>
-                    <td style={{ fontFamily: "monospace", fontSize: "12px" }}>{log.resourceId}</td>
-                    <td style={{ fontFamily: "monospace", fontSize: "12px" }}>{log.actorUid.substring(0, 10)}...</td>
-                    <td>{new Date(log.createdAt).toLocaleString("vi-VN")}</td>
+                    <td style={{ fontFamily: "monospace", fontSize: "12px", color: "#4B5563" }}>{log.resourceId}</td>
+                    <td style={{ fontFamily: "monospace", fontSize: "12px", color: "#4B5563" }}>{log.actorUid.substring(0, 10)}...</td>
+                    <td style={{ color: "#4B5563" }}>{new Date(log.createdAt).toLocaleString("vi-VN")}</td>
                   </tr>
                 ))}
               </tbody>
@@ -242,7 +265,6 @@ function MedicinesPage() {
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : "Không tải được danh mục thuốc.";
         setError(message);
-        // Giữ nguyên medicines cũ nếu đã có (stale-while-error)
       })
       .finally(() => {
         setLoading(false);
@@ -357,7 +379,7 @@ function MedicinesPage() {
       )}
 
       <section className="panel">
-        <form onSubmit={handleSearchSubmit} className="table-toolbar" style={{ display: "flex", gap: "10px" }}>
+        <form onSubmit={handleSearchSubmit} className="table-toolbar">
           <input
             type="search"
             className="search-input"
@@ -365,9 +387,8 @@ function MedicinesPage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             aria-label="Tìm kiếm thuốc"
-            style={{ flex: 1, padding: "10px 14px", borderRadius: "8px", border: "1px solid #D1D5DB" }}
           />
-          <button type="submit" className="primary-button" style={{ padding: "10px 18px" }}>
+          <button type="submit" className="primary-button" style={{ padding: "12px 20px" }}>
             Tìm kiếm
           </button>
         </form>
@@ -408,7 +429,7 @@ function MedicinesPage() {
                     <td>{med.dosageForm || "—"}</td>
                     <td><span className="muted">{med.source}</span></td>
                     <td>
-                      <span className="status-badge" style={{ background: med.active ? "#E8F7F2" : "#FEE2E2", color: med.active ? "#0F6053" : "#DC2626" }}>
+                      <span className="status-badge" style={{ background: med.active ? "#E8F7F2" : "#FEF3C7", color: med.active ? "#0F6053" : "#92400E", border: med.active ? "1px solid #CCE6E0" : "1px solid #FDE68A" }}>
                         {med.active ? "Hoạt động" : "Tạm ẩn"}
                       </span>
                     </td>
@@ -418,7 +439,7 @@ function MedicinesPage() {
                           type="button"
                           className="account-button"
                           onClick={() => openEditModal(med)}
-                          style={{ padding: "6px 12px", background: "#E5E7EB", color: "#1F2937", border: "none" }}
+                          style={{ padding: "6px 14px", background: "#FFFFFF", color: "#18332F", border: "1px solid #DCE8E2", borderRadius: "8px" }}
                         >
                           Sửa
                         </button>
@@ -426,7 +447,7 @@ function MedicinesPage() {
                           type="button"
                           className="account-button"
                           onClick={() => handleDeleteMedicine(med.catalogId)}
-                          style={{ padding: "6px 12px", background: "#FEE2E2", color: "#DC2626", border: "none" }}
+                          style={{ padding: "6px 14px", background: "#FEF2F2", color: "#DC2626", border: "1px solid #FCA5A5", borderRadius: "8px" }}
                         >
                           Ẩn
                         </button>
@@ -552,7 +573,6 @@ function AuditLogsPage() {
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : "Không tải được nhật ký quản trị.";
         setError(message);
-        // Giữ nguyên logs cũ nếu có
       })
       .finally(() => {
         setLoading(false);
@@ -612,9 +632,9 @@ function AuditLogsPage() {
                       </span>
                     </td>
                     <td>{log.resourceType}</td>
-                    <td style={{ fontFamily: "monospace", fontSize: "12px" }}>{log.resourceId}</td>
-                    <td style={{ fontFamily: "monospace", fontSize: "12px" }}>{log.actorUid.substring(0, 10)}...</td>
-                    <td>{new Date(log.createdAt).toLocaleString("vi-VN")}</td>
+                    <td style={{ fontFamily: "monospace", fontSize: "12px", color: "#4B5563" }}>{log.resourceId}</td>
+                    <td style={{ fontFamily: "monospace", fontSize: "12px", color: "#4B5563" }}>{log.actorUid.substring(0, 10)}...</td>
+                    <td style={{ color: "#4B5563" }}>{new Date(log.createdAt).toLocaleString("vi-VN")}</td>
                   </tr>
                 ))}
               </tbody>
@@ -622,6 +642,339 @@ function AuditLogsPage() {
           </div>
         )}
       </section>
+    </div>
+  );
+}
+
+function UsersPage() {
+  const [users, setUsers] = useState<UserListItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [roleFilter, setRoleFilter] = useState("all");
+
+  const [confirmUser, setConfirmUser] = useState<UserListItem | null>(null);
+  const [toggling, setToggling] = useState<boolean>(false);
+
+  const [detailUser, setDetailUser] = useState<UserListItem | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState<boolean>(false);
+
+  const fetchUsers = useCallback((query = "", disabledParam?: boolean) => {
+    setLoading(true);
+    setError(null);
+    let endpoint = "/api/v1/admin/users";
+    const params = new URLSearchParams();
+    if (query) params.set("search", query);
+    if (disabledParam !== undefined) params.set("disabled", String(disabledParam));
+    if (params.toString()) endpoint += `?${params.toString()}`;
+
+    apiFetch<{ items: UserListItem[] }>(endpoint)
+      .then((res) => {
+        setUsers(res.items || []);
+      })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : "Không tải được danh sách người dùng.";
+        setError(message);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      fetchUsers("", undefined);
+    });
+  }, [fetchUsers]);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const disabledVal = statusFilter === "active" ? false : statusFilter === "inactive" ? true : undefined;
+    fetchUsers(searchQuery, disabledVal);
+  };
+
+  const filteredUsers = users.filter((u) => {
+    const matchRole =
+      roleFilter === "all" ||
+      (roleFilter === "admin" && u.isAdmin) ||
+      (roleFilter === "user" && !u.isAdmin);
+    return matchRole;
+  });
+
+  const totalCount = users.length;
+  const activeCount = users.filter((u) => !u.disabled).length;
+  const inactiveCount = users.filter((u) => u.disabled).length;
+
+  const promptToggleUser = (user: UserListItem) => {
+    setConfirmUser(user);
+  };
+
+  const executeToggleUser = async () => {
+    if (!confirmUser) return;
+    setToggling(true);
+    try {
+      const nextDisabled = !confirmUser.disabled;
+      const updated = await apiFetch<UserListItem>(`/api/v1/admin/users/${confirmUser.uid}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ disabled: nextDisabled }),
+      });
+      setUsers((prev) => prev.map((u) => (u.uid === updated.uid ? updated : u)));
+      setConfirmUser(null);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Không cập nhật được trạng thái người dùng.";
+      alert(`Lỗi: ${message}`);
+    } finally {
+      setToggling(false);
+    }
+  };
+
+  const handleOpenDetail = (u: UserListItem) => {
+    setLoadingDetail(true);
+    setDetailUser(u);
+    apiFetch<UserListItem>(`/api/v1/admin/users/${u.uid}`)
+      .then((res) => {
+        setDetailUser(res);
+      })
+      .catch((err: unknown) => {
+        console.error("Lỗi lấy chi tiết user", err);
+      })
+      .finally(() => {
+        setLoadingDetail(false);
+      });
+  };
+
+  const handleResetFilters = () => {
+    setSearchQuery("");
+    setStatusFilter("all");
+    setRoleFilter("all");
+    fetchUsers("", undefined);
+  };
+
+  return (
+    <div className="page-content">
+      <div className="page-heading">
+        <div>
+          <h2>Quản lý người dùng</h2>
+          <p>
+            Theo dõi thông tin người dùng thực tế từ Firebase Authentication và quản lý trạng thái Active / Inactive.
+          </p>
+        </div>
+      </div>
+
+      {error && (
+        <div style={{ background: "#FEE2E2", color: "#DC2626", padding: "12px 16px", borderRadius: "10px", marginBottom: "16px", fontSize: "14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span>{error}</span>
+          <button className="primary-button" onClick={() => fetchUsers("", undefined)} style={{ padding: "6px 12px", fontSize: "12px" }}>Thử lại</button>
+        </div>
+      )}
+
+      {/* 3 KPI Cards */}
+      <div className="stats-grid-3">
+        <div className="stat-card">
+          <div className="stat-card-top">
+            <span>Tổng số người dùng</span>
+            <span className="stat-card-icon">👥</span>
+          </div>
+          <strong>{loading && users.length === 0 ? "..." : totalCount}</strong>
+          <small>Tài khoản Firebase Auth thực tế</small>
+        </div>
+
+        <div className="stat-card">
+          <div className="stat-card-top">
+            <span>Active</span>
+            <span className="stat-card-icon">✓</span>
+          </div>
+          <strong>{loading && users.length === 0 ? "..." : activeCount}</strong>
+          <small>Đang hoạt động</small>
+        </div>
+
+        <div className="stat-card">
+          <div className="stat-card-top">
+            <span>Inactive</span>
+            <span className="stat-card-icon">⏸</span>
+          </div>
+          <strong>{loading && users.length === 0 ? "..." : inactiveCount}</strong>
+          <small>Đã bị vô hiệu hóa (Disabled)</small>
+        </div>
+      </div>
+
+      {/* Tìm kiếm và Bộ lọc */}
+      <section className="panel" style={{ marginBottom: "24px" }}>
+        <form onSubmit={handleSearchSubmit} style={{ padding: "20px 24px", display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
+          <input
+            type="search"
+            className="search-input"
+            placeholder="Tìm theo UID, họ tên hoặc email..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            style={{ flex: 1, minWidth: "260px" }}
+          />
+
+          <button
+            type="submit"
+            className="primary-button"
+            style={{ padding: "12px 20px" }}
+          >
+            Tìm kiếm
+          </button>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            style={{ padding: "12px 16px", borderRadius: "10px", border: "1px solid #DCE8E2", background: "#FFFFFF", fontSize: "13px", color: "#18332F" }}
+          >
+            <option value="all">Trạng thái: Tất cả</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+
+          <select
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
+            style={{ padding: "12px 16px", borderRadius: "10px", border: "1px solid #DCE8E2", background: "#FFFFFF", fontSize: "13px", color: "#18332F" }}
+          >
+            <option value="all">Vai trò: Tất cả</option>
+            <option value="user">Người dùng</option>
+            <option value="admin">Admin</option>
+          </select>
+
+          <button
+            type="button"
+            className="account-button"
+            onClick={handleResetFilters}
+            style={{ padding: "12px 16px", background: "#FFFFFF", color: "#18332F", borderColor: "#DCE8E2", borderRadius: "10px" }}
+          >
+            Xóa lọc
+          </button>
+        </form>
+
+        <div style={{ padding: "0 24px 14px", color: "#647A74", fontSize: "13px" }}>
+          Kết quả: <strong>{filteredUsers.length}</strong> người dùng thực tế từ Firebase Auth
+        </div>
+
+        <div className="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>UID</th>
+                <th>Họ tên</th>
+                <th>Email</th>
+                <th>Vai trò</th>
+                <th>Ngày tham gia</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading && users.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: "center", padding: "32px", color: "#6B7280" }}>
+                    Đang tải danh sách người dùng...
+                  </td>
+                </tr>
+              ) : filteredUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={7}>
+                    <EmptyState
+                      title="Không tìm thấy người dùng"
+                      description="Không có tài khoản nào phù hợp với từ khóa hoặc bộ lọc hiện tại."
+                    />
+                  </td>
+                </tr>
+              ) : (
+                filteredUsers.map((u) => (
+                  <tr key={u.uid}>
+                    <td style={{ fontFamily: "monospace", fontSize: "12px", color: "#4B5563" }}>{u.uid}</td>
+                    <td><strong>{u.displayName || "—"}</strong></td>
+                    <td style={{ color: "#4B5563" }}>{u.email || "—"}</td>
+                    <td>{u.isAdmin ? "Admin" : "Người dùng"}</td>
+                    <td style={{ color: "#4B5563" }}>{u.createdAt ? new Date(u.createdAt).toLocaleDateString("vi-VN") : "—"}</td>
+                    <td>
+                      <span
+                        className="status-badge"
+                        style={{
+                          background: !u.disabled ? "#E8F7F2" : "#FEF3C7",
+                          color: !u.disabled ? "#0F6053" : "#92400E",
+                          border: !u.disabled ? "1px solid #CCE6E0" : "1px solid #FDE68A",
+                        }}
+                      >
+                        {!u.disabled ? "Active" : "Inactive"}
+                      </span>
+                    </td>
+                    <td>
+                      <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                        <button
+                          type="button"
+                          className="account-button"
+                          onClick={() => handleOpenDetail(u)}
+                          style={{ padding: "6px 14px", background: "#FFFFFF", color: "#18332F", border: "1px solid #DCE8E2", borderRadius: "8px", fontSize: "12px" }}
+                        >
+                          Chi tiết
+                        </button>
+                        <label className="switch">
+                          <input
+                            type="checkbox"
+                            checked={!u.disabled}
+                            onChange={() => promptToggleUser(u)}
+                            disabled={toggling}
+                          />
+                          <span className="slider round"></span>
+                        </label>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Confirmation Modal */}
+      {confirmUser && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }}>
+          <div style={{ background: "white", padding: "28px", borderRadius: "16px", width: "420px", maxWidth: "90%", textAlign: "center" }}>
+            <h3 style={{ marginBottom: "12px", fontSize: "18px", fontWeight: "bold", color: "#18332F" }}>Xác nhận thay đổi trạng thái</h3>
+            <p style={{ color: "#647A74", fontSize: "14px", marginBottom: "24px", lineHeight: "1.5" }}>
+              Bạn có chắc muốn chuyển trạng thái tài khoản <strong>{confirmUser.email || confirmUser.uid}</strong> thành <strong>{!confirmUser.disabled ? "Inactive" : "Active"}</strong>?
+            </p>
+            <div style={{ display: "flex", justifyContent: "center", gap: "12px" }}>
+              <button className="account-button" onClick={() => setConfirmUser(null)} style={{ background: "#FFFFFF", color: "#18332F", borderColor: "#DCE8E2", borderRadius: "10px" }}>Hủy</button>
+              <button className="primary-button" onClick={executeToggleUser} disabled={toggling}>
+                {toggling ? "Đang cập nhật..." : "Xác nhận"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* User Detail Modal */}
+      {detailUser && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }}>
+          <div style={{ background: "white", padding: "28px", borderRadius: "16px", width: "450px", maxWidth: "90%" }}>
+            <h3 style={{ marginBottom: "16px", fontSize: "18px", fontWeight: "bold", color: "#18332F" }}>Chi tiết người dùng</h3>
+            {loadingDetail ? (
+              <div style={{ padding: "20px", textAlign: "center", color: "#6B7280" }}>Đang tải chi tiết...</div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "14px", color: "#374151", marginBottom: "24px" }}>
+                <div><strong>UID:</strong> <span style={{ fontFamily: "monospace" }}>{detailUser.uid}</span></div>
+                <div><strong>Họ tên:</strong> {detailUser.displayName || "—"}</div>
+                <div><strong>Email:</strong> {detailUser.email || "—"}</div>
+                <div><strong>Xác thực email:</strong> {detailUser.emailVerified ? "Đã xác thực" : "Chưa xác thực"}</div>
+                <div><strong>Vai trò:</strong> {detailUser.isAdmin ? "Admin" : "Người dùng"}</div>
+                <div><strong>Ngày tham gia:</strong> {detailUser.createdAt ? new Date(detailUser.createdAt).toLocaleString("vi-VN") : "—"}</div>
+                <div><strong>Đăng nhập gần nhất:</strong> {detailUser.lastSignInAt ? new Date(detailUser.lastSignInAt).toLocaleString("vi-VN") : "—"}</div>
+                <div><strong>Trạng thái:</strong> {!detailUser.disabled ? "Active" : "Inactive"}</div>
+              </div>
+            )}
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <button className="primary-button" onClick={() => setDetailUser(null)}>Đóng</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -743,7 +1096,6 @@ function AccessDeniedPage({
 }
 
 function App() {
-  const authGeneration = useRef(0);
   const [page, setPage] = useState<Page>("dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -755,28 +1107,31 @@ function App() {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser: unknown) => {
-      const generation = ++authGeneration.current;
-      setCheckingAuth(true);
-      setIsAdmin(false);
-      setAuthError(null);
       setUser(firebaseUser as { email?: string | null } | null);
       if (firebaseUser) {
         try {
           const tokenResult = await (firebaseUser as { getIdTokenResult: (forceRefresh?: boolean) => Promise<{ claims: Record<string, unknown> }> }).getIdTokenResult(true);
-          if (generation !== authGeneration.current || auth.currentUser !== firebaseUser) return;
           const adminClaim = tokenResult.claims.admin === true;
+          console.log("[Firebase Auth Diagnostic]", {
+            uid: (firebaseUser as { uid?: string }).uid,
+            email: (firebaseUser as { email?: string }).email,
+            admin: tokenResult.claims.admin,
+            audience: tokenResult.claims.aud,
+            issuer: tokenResult.claims.iss,
+            subject: tokenResult.claims.sub,
+            issuedAt: tokenResult.claims.iat,
+            expiration: tokenResult.claims.exp,
+          });
           setIsAdmin(adminClaim);
         } catch (err: unknown) {
-          if (generation !== authGeneration.current || auth.currentUser !== firebaseUser) return;
           console.error("Lỗi kiểm tra admin claim", err);
           setIsAdmin(false);
-          setAuthError("Không thể xác minh quyền quản trị từ máy chủ.");
+          setAuthError("Not able to verify admin rights from server.");
         }
       } else {
-        setUser(null);
         setIsAdmin(false);
       }
-      if (generation === authGeneration.current) setCheckingAuth(false);
+      setCheckingAuth(false);
     });
 
     return () => unsubscribe();
@@ -947,20 +1302,21 @@ function App() {
               type="button"
               className="account-button"
               onClick={handleSignOut}
-              style={{ background: "#FEE2E2", color: "#DC2626", border: "1px solid #FECDD3" }}
+              style={{ background: "#FEE2E2", color: "#DC2626", border: "1px solid #FCA5A5" }}
             >
               Đăng xuất
             </button>
           </div>
         </header>
 
-        <main className="main-content" style={{ padding: "24px" }}>
+        <main className="main-content" style={{ padding: "36px" }}>
           {page === "dashboard" && <DashboardPage />}
           {page === "medicines" && <MedicinesPage />}
           {page === "audit" && <AuditLogsPage />}
+          {page === "users" && <UsersPage />}
         </main>
 
-        <footer className="app-footer" style={{ padding: "16px 24px", textAlign: "center", color: "#6B7280", fontSize: "12px", borderTop: "1px solid #DEECE8" }}>
+        <footer className="app-footer">
           MMRA – Medication Management and Reminder Assistant
         </footer>
       </div>
