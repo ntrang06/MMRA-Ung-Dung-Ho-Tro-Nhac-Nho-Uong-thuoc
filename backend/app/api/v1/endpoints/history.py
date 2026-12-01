@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from app.api.deps import AuthenticatedUser
+from app.repositories.medication_repository import MedicationRepository
 from app.repositories.user_scope import user_collection
 from app.schemas.medication import DoseResponse, DoseStatus
 
@@ -118,14 +119,13 @@ def get_dose_history(
         if not snapshot.exists:
             continue
 
-        data = snapshot.to_dict() or {}
+        data = MedicationRepository.dose_from_snapshot(snapshot)
+        if data is None:
+            continue
 
         # Không hiển thị các Dose đã bị hủy trong lịch sử.
         if data.get("status") == DoseStatus.CANCELLED.value:
             continue
-
-        data.pop("id", None)
-        data["doseId"] = snapshot.id
 
         result.append(
             DoseResponse.model_validate(data)
