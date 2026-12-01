@@ -39,6 +39,11 @@ class MedicationRepository:
     """Quản lý medicines, schedules và doses trong Firestore."""
 
     @staticmethod
+    def dose_from_snapshot(snapshot: Any) -> dict[str, Any] | None:
+        """Chuẩn hóa ID của Dose từ snapshot cho các luồng chỉ đọc."""
+        return _snapshot_to_dict(snapshot, id_field="doseId")
+
+    @staticmethod
     def create_dose_if_absent(
         user: CurrentUser,
         dose_id: str,
@@ -288,10 +293,7 @@ class MedicationRepository:
             user, "doses", dose_id
         ).get()
 
-        return _snapshot_to_dict(
-            snapshot,
-            id_field="doseId",
-        )
+        return MedicationRepository.dose_from_snapshot(snapshot)
 
     @staticmethod
     def list_doses(
@@ -313,10 +315,7 @@ class MedicationRepository:
         doses = []
 
         for snapshot in snapshots:
-            data = _snapshot_to_dict(
-                snapshot,
-                id_field="doseId",
-            )
+            data = MedicationRepository.dose_from_snapshot(snapshot)
 
             if data is not None:
                 doses.append(data)
