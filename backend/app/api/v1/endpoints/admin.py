@@ -11,7 +11,7 @@ from fastapi import (
     Response,
     status,
 )
-from firebase_admin import auth as firebase_auth, firestore
+from firebase_admin import auth as firebase_auth
 from google.api_core.exceptions import GoogleAPICallError
 from google.cloud import firestore as google_firestore
 from pydantic import (
@@ -23,7 +23,13 @@ from pydantic import (
 )
 
 from app.api.deps import AdminUser
-from app.core.firebase import get_firebase_app
+from app.api.v1.shared import (
+    ADMIN_AUDIT_LOGS_COLLECTION,
+    admin_error,
+    admin_unavailable,
+    get_firestore_client,
+    now_utc,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -34,7 +40,6 @@ router = APIRouter(
 )
 
 MEDICINE_CATALOG_COLLECTION = "medicineCatalog"
-ADMIN_AUDIT_LOGS_COLLECTION = "adminAuditLogs"
 
 CatalogId = Annotated[
     str,
@@ -177,37 +182,6 @@ class AdminAuditLogsResponse(BaseModel):
 # ============================================================
 # 2. HELPERS
 # ============================================================
-
-
-def get_firestore_client():
-    return firestore.client(app=get_firebase_app())
-
-
-def now_utc() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def admin_error(
-    code: str,
-    message: str,
-    http_status: int,
-) -> HTTPException:
-    return HTTPException(
-        status_code=http_status,
-        detail={
-            "code": code,
-            "message": message,
-        },
-    )
-
-
-def admin_unavailable() -> HTTPException:
-    logger.exception("Admin Firestore operation failed.")
-    return admin_error(
-        "admin_unavailable",
-        "Dịch vụ quản trị tạm thời không khả dụng.",
-        503,
-    )
 
 
 def _normalize_timestamp(value: Any, fallback: datetime | None = None) -> datetime:

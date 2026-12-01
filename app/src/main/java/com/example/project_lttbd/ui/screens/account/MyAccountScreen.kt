@@ -2,6 +2,7 @@
 package com.example.project_lttbd.ui.screens.account
 
 import android.graphics.Bitmap
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -10,13 +11,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -25,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.project_lttbd.R
 import com.example.project_lttbd.data.model.UserProfileManager
+import com.example.project_lttbd.data.remote.FeedbackRepository
+import kotlinx.coroutines.launch
 
 @Composable
 fun MyAccountScreen(
@@ -68,6 +79,12 @@ fun MyAccountScreen(
     var showDeletionRequest by rememberSaveable {
         mutableStateOf(false)
     }
+
+    var showFeedbackDialog by remember { mutableStateOf(false) }
+    var feedbackContent by remember { mutableStateOf("") }
+    var isSubmittingFeedback by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     if (showDeletionRequest) {
         AccountDeletionRequestScreen(
@@ -501,6 +518,15 @@ fun MyAccountScreen(
                     HorizontalDivider(color = borderColor)
 
                     AccountSettingRow(
+                        iconRes = R.drawable.ic_bell,
+                        title = "Gửi phản hồi hệ thống",
+                        subtitle = "Báo lỗi, góp ý hoặc liên hệ hỗ trợ",
+                        onClick = { showFeedbackDialog = true }
+                    )
+
+                    HorizontalDivider(color = borderColor)
+
+                    AccountSettingRow(
                         iconRes = R.drawable.ic_logout,
                         title = stringResource(
                             id = R.string.account_logout
@@ -527,6 +553,60 @@ fun MyAccountScreen(
 
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    if (showFeedbackDialog) {
+        AlertDialog(
+            onDismissRequest = { showFeedbackDialog = false },
+            title = { Text("Gửi phản hồi MMRA", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Nội dung phản hồi hoặc báo lỗi:")
+                    OutlinedTextField(
+                        value = feedbackContent,
+                        onValueChange = { feedbackContent = it },
+                        label = { Text("Mô tả chi tiết") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (feedbackContent.isBlank()) {
+                            Toast.makeText(context, "Vui lòng nhập nội dung phản hồi.", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        isSubmittingFeedback = true
+                        scope.launch {
+                            try {
+                                FeedbackRepository().submitFeedback("Góp ý/Báo lỗi", feedbackContent)
+                                Toast.makeText(context, "Gửi phản hồi thành công! Cảm ơn bạn.", Toast.LENGTH_SHORT).show()
+                                feedbackContent = ""
+                                showFeedbackDialog = false
+                            } catch (e: Exception) {
+                                Toast.makeText(context, "Gửi phản hồi thất bại: ${e.message}", Toast.LENGTH_LONG).show()
+                            } finally {
+                                isSubmittingFeedback = false
+                            }
+                        }
+                    },
+                    enabled = !isSubmittingFeedback
+                ) {
+                    if (isSubmittingFeedback) {
+                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp))
+                    } else {
+                        Text("Gửi ngay")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFeedbackDialog = false }) {
+                    Text("Hủy")
+                }
+            }
+        )
     }
 }
 

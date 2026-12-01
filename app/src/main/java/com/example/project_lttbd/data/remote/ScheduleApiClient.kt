@@ -140,4 +140,8 @@ object ScheduleApiClient {
     val familyApi: FamilyApi by lazy {
         retrofit.create(FamilyApi::class.java)
     }
+
+    val feedbackApi: FeedbackApi by lazy {
+        retrofit.create(FeedbackApi::class.java)
+    }
 }
