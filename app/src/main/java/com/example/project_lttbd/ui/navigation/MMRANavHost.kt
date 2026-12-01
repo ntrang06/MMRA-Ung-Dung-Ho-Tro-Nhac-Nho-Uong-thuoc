@@ -1223,7 +1223,7 @@ fun MMRANavHost(
             FamilyScreen(
                 onMemberClick = { linkId ->
                     navController.navigate(
-                        MMRADestinations.familyPermissions(linkId)
+                        MMRADestinations.familyMemberDetail(linkId)
                     )
                 },
                 onInviteClick = {
@@ -1261,7 +1261,7 @@ fun MMRANavHost(
             FamilyInviteDetailScreen(
                 onAcceptSuccess = { linkId ->
                     navController.navigate(
-                        MMRADestinations.familyPermissions(linkId)
+                        MMRADestinations.familyMemberDetail(linkId)
                     ) {
                         popUpTo(MMRADestinations.FAMILY)
                     }
