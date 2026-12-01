@@ -28,3 +28,4 @@ TODO_HUY.md
 
 # Local emulator data
 /firebase-export/
+web_admin/.env
