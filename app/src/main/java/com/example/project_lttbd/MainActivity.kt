@@ -1,3 +1,4 @@
+
 package com.example.project_lttbd
 
 import android.Manifest
@@ -5,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -17,187 +19,238 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.project_lttbd.data.debug.FirebaseAuthDebug
 import com.example.project_lttbd.data.device.DeviceManager
+import com.example.project_lttbd.data.model.PrivacyPolicyPreferences
 import com.example.project_lttbd.data.remote.BackendSessionCheck
 import com.example.project_lttbd.data.remote.FirebaseProvider
 import com.example.project_lttbd.notifications.NotificationHelper
+import com.example.project_lttbd.notifications.sync.NetworkSyncManager
 import com.example.project_lttbd.ui.components.MMRABottomBar
 import com.example.project_lttbd.ui.navigation.MMRADestinations
 import com.example.project_lttbd.ui.navigation.MMRANavHost
 import com.example.project_lttbd.ui.navigation.mmraBottomNavItems
+import com.example.project_lttbd.ui.screens.auth.PrivacyPolicyScreen
 import com.example.project_lttbd.ui.theme.MMRATheme
-import com.example.project_lttbd.data.debug.FirebaseAuthDebug
-import com.example.project_lttbd.notifications.sync.NetworkSyncManager
 
 class MainActivity : ComponentActivity() {
 
-    private val pendingDestination = mutableStateOf<String?>(null)
+    private val pendingDestination =
+        mutableStateOf<String?>(null)
+
+    private var networkCallbackRegistered = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         enableEdgeToEdge()
 
-        // Khởi tạo kênh thông báo hệ thống và đăng ký lắng nghe phục hồi mạng.
-        NotificationHelper.ensureNotificationChannel(this)
-        NetworkSyncManager.registerNetworkCallback(this)
-
-        // Kiểm tra Firebase ID token với backend ở bản debug.
-        BackendSessionCheck.run(this)
-        FirebaseAuthDebug.copyIdTokenForLocalTesting(this)
-        // Thông tin phục vụ kiểm thử Firebase Cloud Messaging.
-        android.util.Log.d(
-            "MMRA_FCM_TEST",
-            "PROJECT=" +
-                    com.google.firebase.FirebaseApp.getInstance()
-                        .options.projectId
-        )
-
-        com.google.firebase.messaging.FirebaseMessaging.getInstance()
-            .token
-            .addOnSuccessListener { token ->
-                android.util.Log.d(
-                    "MMRA_FCM_TEST",
-                    "TOKEN=$token"
-                )
-            }
-            .addOnFailureListener { error ->
-                android.util.Log.e(
-                    "MMRA_FCM_TEST",
-                    "Không lấy được token",
-                    error
-                )
-            }
-
-        // Trích xuất đích đến nếu mở app từ thông báo.
         extractNotificationRoute(intent)
-
-        // Đồng bộ thiết bị nếu đã có phiên đăng nhập.
-        syncDeviceIfLoggedIn()
 
         setContent {
             MMRATheme {
-                val navController = rememberNavController()
 
-                val backStackEntry by
-                navController.currentBackStackEntryAsState()
+                var privacyAccepted by remember {
+                    mutableStateOf(
+                        PrivacyPolicyPreferences.hasAccepted(
+                            this@MainActivity
+                        )
+                    )
+                }
 
-                val currentRoute =
-                    backStackEntry?.destination?.route
+                if (!privacyAccepted) {
 
-                // Xin quyền thông báo trên Android 13 trở lên.
-                if (
-                    Build.VERSION.SDK_INT >=
-                    Build.VERSION_CODES.TIRAMISU
-                ) {
-                    val permissionLauncher =
-                        rememberLauncherForActivityResult(
-                            contract =
-                                ActivityResultContracts.RequestPermission()
-                        ) { _ ->
-                            syncDeviceIfLoggedIn()
+                    PrivacyPolicyScreen(
+                        onAccept = {
+                            val saved =
+                                PrivacyPolicyPreferences.accept(
+                                    this@MainActivity
+                                )
+
+                            if (saved) {
+                                privacyAccepted = true
+                            } else {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Chưa lưu được xác nhận. " +
+                                            "Vui lòng thử lại.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        onExit = {
+                            finish()
                         }
+                    )
+
+                } else {
 
                     LaunchedEffect(Unit) {
-                        val hasPermission =
-                            ContextCompat.checkSelfPermission(
-                                this@MainActivity,
-                                Manifest.permission.POST_NOTIFICATIONS
-                            ) == PackageManager.PERMISSION_GRANTED
-
-                        if (!hasPermission) {
-                            permissionLauncher.launch(
-                                Manifest.permission.POST_NOTIFICATIONS
-                            )
-                        }
-                    }
-                }
-
-                // Chỉ mở nội dung thông báo khi đã đăng nhập.
-                val targetRoute by pendingDestination
-
-                LaunchedEffect(targetRoute, currentRoute) {
-                    val route = targetRoute
-                        ?.takeIf { it.isNotBlank() }
-                        ?: return@LaunchedEffect
-
-                    // Chờ NavHost khởi tạo xong.
-                    if (currentRoute == null) {
-                        return@LaunchedEffect
+                        initializeAppServices()
                     }
 
-                    // Mỗi yêu cầu chỉ được xử lý một lần.
-                    pendingDestination.value = null
+                    val navController =
+                        rememberNavController()
 
-                    if (FirebaseProvider.auth.currentUser == null) {
-                        android.widget.Toast.makeText(
-                            this@MainActivity,
-                            "Vui lòng đăng nhập để xem thông báo.",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                    val backStackEntry by
+                    navController
+                        .currentBackStackEntryAsState()
 
-                        navController.navigate(
-                            MMRADestinations.LOGIN
-                        ) {
-                            popUpTo(0) {
-                                inclusive = true
+                    val currentRoute =
+                        backStackEntry?.destination?.route
+
+                    if (
+                        Build.VERSION.SDK_INT >=
+                        Build.VERSION_CODES.TIRAMISU
+                    ) {
+                        val permissionLauncher =
+                            rememberLauncherForActivityResult(
+                                contract =
+                                    ActivityResultContracts
+                                        .RequestPermission()
+                            ) { _ ->
+                                syncDeviceIfLoggedIn()
                             }
 
-                            launchSingleTop = true
-                        }
-                    } else {
-                        navController.navigate(route) {
-                            launchSingleTop = true
+                        LaunchedEffect(Unit) {
+                            val hasPermission =
+                                ContextCompat.checkSelfPermission(
+                                    this@MainActivity,
+                                    Manifest.permission
+                                        .POST_NOTIFICATIONS
+                                ) == PackageManager
+                                    .PERMISSION_GRANTED
+
+                            if (!hasPermission) {
+                                permissionLauncher.launch(
+                                    Manifest.permission
+                                        .POST_NOTIFICATIONS
+                                )
+                            }
                         }
                     }
-                }
 
-                val showBottomBar = mmraBottomNavItems.any {
-                    it.route == currentRoute
-                } && currentRoute != MMRADestinations.SCAN
+                    val targetRoute by pendingDestination
 
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
+                    LaunchedEffect(
+                        targetRoute,
+                        currentRoute
+                    ) {
+                        val route = targetRoute
+                            ?.takeIf { it.isNotBlank() }
+                            ?: return@LaunchedEffect
 
-                    bottomBar = {
-                        if (showBottomBar) {
-                            MMRABottomBar(
-                                currentRoute = currentRoute,
+                        if (currentRoute == null) {
+                            return@LaunchedEffect
+                        }
 
-                                onItemClick = { route ->
-                                    navController.navigate(route) {
-                                        popUpTo(
-                                            navController.graph
-                                                .findStartDestination()
-                                                .id
+                        pendingDestination.value = null
+
+                        if (
+                            FirebaseProvider.auth
+                                .currentUser == null
+                        ) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Vui lòng đăng nhập " +
+                                        "để xem thông báo.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+
+                            navController.navigate(
+                                MMRADestinations.LOGIN
+                            ) {
+                                popUpTo(0) {
+                                    inclusive = true
+                                }
+                                launchSingleTop = true
+                            }
+
+                        } else {
+                            navController.navigate(route) {
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+
+                    val showBottomBar =
+                        mmraBottomNavItems.any {
+                            it.route == currentRoute
+                        } &&
+                                currentRoute !=
+                                MMRADestinations.SCAN
+
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        bottomBar = {
+                            if (showBottomBar) {
+                                MMRABottomBar(
+                                    currentRoute = currentRoute,
+                                    onItemClick = { route ->
+                                        navController.navigate(
+                                            route
                                         ) {
-                                            saveState = true
+                                            popUpTo(
+                                                navController.graph
+                                                    .findStartDestination()
+                                                    .id
+                                            ) {
+                                                saveState = true
+                                            }
+
+                                            launchSingleTop = true
+                                            restoreState = true
                                         }
-
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-
-                                modifier = Modifier
-                                    .navigationBarsPadding()
-                            )
+                                    },
+                                    modifier = Modifier
+                                        .navigationBarsPadding()
+                                )
+                            }
                         }
+                    ) { innerPadding ->
+                        MMRANavHost(
+                            navController = navController,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                        )
                     }
-                ) { innerPadding ->
-                    MMRANavHost(
-                        navController = navController,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                    )
                 }
             }
         }
+    }
+
+    private fun initializeAppServices() {
+        NotificationHelper.ensureNotificationChannel(
+            this
+        )
+
+        if (!networkCallbackRegistered) {
+            NetworkSyncManager.registerNetworkCallback(
+                this
+            )
+            networkCallbackRegistered = true
+        }
+
+        // Chi chay cac cong cu debug
+        // trong ban phat trien.
+        if (BuildConfig.DEBUG) {
+            BackendSessionCheck.run(this)
+            FirebaseAuthDebug.copyIdTokenForLocalTesting(
+                this
+            )
+        }
+
+        // Khong ghi FCM token ra Logcat
+        // trong ban phat hanh.
+        syncDeviceIfLoggedIn()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -206,7 +259,9 @@ class MainActivity : ComponentActivity() {
         extractNotificationRoute(intent)
     }
 
-    private fun extractNotificationRoute(intent: Intent?) {
+    private fun extractNotificationRoute(
+        intent: Intent?
+    ) {
         if (
             intent == null ||
             intent.getBooleanExtra(
@@ -218,18 +273,34 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        val explicitDoseId = intent.getStringExtra(NotificationHelper.EXTRA_DOSE_ID)?.trim()
-        val notifUid = intent.getStringExtra(NotificationHelper.EXTRA_UID)?.trim()
-        val currentUid = FirebaseProvider.auth.currentUser?.uid
+        val explicitDoseId =
+            intent.getStringExtra(
+                NotificationHelper.EXTRA_DOSE_ID
+            )?.trim()
 
-        // Nếu thông báo gắn với UID cụ thể nhưng tài khoản hiện tại không khớp -> hủy điều hướng
-        if (!notifUid.isNullOrEmpty() && !currentUid.isNullOrEmpty() && notifUid != currentUid) {
+        val notifUid =
+            intent.getStringExtra(
+                NotificationHelper.EXTRA_UID
+            )?.trim()
+
+        val currentUid =
+            FirebaseProvider.auth.currentUser?.uid
+
+        if (
+            !notifUid.isNullOrEmpty() &&
+            !currentUid.isNullOrEmpty() &&
+            notifUid != currentUid
+        ) {
             pendingDestination.value = null
             return
         }
 
         val requestedRoute = sequenceOf(
-            if (!explicitDoseId.isNullOrEmpty()) "reminder/$explicitDoseId?readOnly=false" else null,
+            if (!explicitDoseId.isNullOrEmpty()) {
+                "reminder/$explicitDoseId?readOnly=false"
+            } else {
+                null
+            },
             intent.getStringExtra(
                 NotificationHelper.EXTRA_DESTINATION
             ),
@@ -260,13 +331,25 @@ class MainActivity : ComponentActivity() {
             MMRADestinations.NOTIFICATIONS
         )
 
-        val isReminderRoute = requestedRoute?.startsWith("reminder/") == true
-        val isAllowed = requestedRoute != null && (requestedRoute in allowedRoutes || isReminderRoute)
+        val isReminderRoute =
+            requestedRoute?.startsWith(
+                "reminder/"
+            ) == true
 
-        pendingDestination.value = if (isAllowed) requestedRoute else MMRADestinations.HOME
+        val isAllowed =
+            requestedRoute != null &&
+                    (
+                            requestedRoute in allowedRoutes ||
+                                    isReminderRoute
+                            )
 
-        // Đánh dấu đã nhận đích đến,
-        // giữ dữ liệu Firebase cho Analytics.
+        pendingDestination.value =
+            if (isAllowed) {
+                requestedRoute
+            } else {
+                MMRADestinations.HOME
+            }
+
         intent.putExtra(
             "mmra_notification_route_consumed",
             true
@@ -286,7 +369,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (networkCallbackRegistered) {
+            NetworkSyncManager.unregisterNetworkCallback(
+                this
+            )
+            networkCallbackRegistered = false
+        }
+
         super.onDestroy()
-        NetworkSyncManager.unregisterNetworkCallback(this)
     }
 }
