@@ -1259,11 +1259,14 @@ fun MMRANavHost(
 
         composable(MMRADestinations.FAMILY_INVITE_DETAIL) {
             FamilyInviteDetailScreen(
-                onAcceptSuccess = { linkId ->
+                onAcceptSuccess = { _ ->
                     navController.navigate(
-                        MMRADestinations.familyMemberDetail(linkId)
+                        MMRADestinations.FAMILY
                     ) {
-                        popUpTo(MMRADestinations.FAMILY)
+                        popUpTo(MMRADestinations.FAMILY) {
+                            inclusive = true
+                        }
+                        launchSingleTop = true
                     }
                 },
                 onBackClick = {
