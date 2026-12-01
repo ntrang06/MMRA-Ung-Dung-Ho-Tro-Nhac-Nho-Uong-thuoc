@@ -7,11 +7,13 @@ from app.api.v1.endpoints import (
     doses,
     family,
     family_shared,
+    feedback,
     health,
     history,
     home,
     medicine_lookup,
     medicines,
+    notifications,
     password_reset,
     schedules,
     session,
@@ -33,9 +35,15 @@ api_router.include_router(home.router)
 api_router.include_router(medicines.router)
 api_router.include_router(medicine_lookup.router)
 
+# Feedback & Notifications
+api_router.include_router(feedback.router)
+api_router.include_router(notifications.router)
+
 # Family
 api_router.include_router(family.router)
 api_router.include_router(family_shared.router)
 
 # Admin
 api_router.include_router(admin.router)
+api_router.include_router(feedback.admin_router)
+api_router.include_router(notifications.admin_router)
