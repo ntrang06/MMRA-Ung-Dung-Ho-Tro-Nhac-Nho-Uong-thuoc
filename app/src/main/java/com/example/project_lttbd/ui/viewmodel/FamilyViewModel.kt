@@ -130,7 +130,7 @@ class FamilyViewModel(
         if (isAcceptingInvitation) return
         val trimmedCode = code.trim()
         if (trimmedCode.length < 32) {
-            acceptInvitationError = "Mã mời phải có đủ 32 ký tự hex."
+            acceptInvitationError = "Mã mời phải có đủ 32 ký tự."
             return
         }
         isAcceptingInvitation = true

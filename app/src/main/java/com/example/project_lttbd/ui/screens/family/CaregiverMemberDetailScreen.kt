@@ -609,7 +609,7 @@ fun CaregiverMemberDetailScreen(
                                     }
 
                                 Text(
-                                    text = "Gửi thông báo nhắc nhở qua FCM đến thiết bị người thân (chức năng gọi điện tạm khóa).",
+                                    text = "Bạn có thể gửi lời nhắc trực tiếp đến điện thoại của người thân (chức năng gọi điện tạm khóa).",
                                     fontSize = 12.sp,
                                     color = Muted
                                 )
