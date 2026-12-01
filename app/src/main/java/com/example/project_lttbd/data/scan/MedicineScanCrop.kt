@@ -212,4 +212,57 @@ object MedicineScanCrop {
             file.delete()
         }
     }
+
+    suspend fun <T> useCroppedBitmap(
+        context: Context,
+        uri: Uri,
+        region: ScanCropRegion,
+        block: suspend (Bitmap) -> T
+    ): T = withContext(Dispatchers.IO) {
+        val source = MedicinePhotoCodec.load(
+            context,
+            uri.toString(),
+            2048
+        )
+
+        var cropped: Bitmap? = null
+
+        try {
+            currentCoroutineContext().ensureActive()
+
+            val r = region.pixels(
+                source.width,
+                source.height
+            )
+
+            val image = if (
+                r.left == 0 &&
+                r.top == 0 &&
+                r.width == source.width &&
+                r.height == source.height
+            ) {
+                source
+            } else {
+                Bitmap.createBitmap(
+                    source,
+                    r.left,
+                    r.top,
+                    r.width,
+                    r.height
+                )
+            }
+
+            cropped = image
+
+            currentCoroutineContext().ensureActive()
+
+            block(image)
+        } finally {
+            cropped
+                ?.takeIf { it !== source }
+                ?.recycle()
+
+            source.recycle()
+        }
+    }
 }

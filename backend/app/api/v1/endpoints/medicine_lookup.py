@@ -222,12 +222,23 @@ def build_query_variants(query: str) -> list[str]:
         }:
             variants.append(cleaned)
 
-    add(base)
-
     no_hyphen = base.replace("-", " ")
-    add(no_hyphen)
-
     stripped_strength = TRAILING_STRENGTH_RE.sub("", no_hyphen).strip()
+
+    has_unit_strength_tail = bool(
+        re.search(
+            r"[\s\-/]+\d+(?:[.,]\d+)?(?:\s*/\s*\d+(?:[.,]\d+)?)?\s*"
+            r"(?:mg/ml|mg|mcg|µg|μg|g|iu|ml|%)\s*$",
+            no_hyphen,
+            flags=re.IGNORECASE,
+        )
+    )
+
+    if has_unit_strength_tail and stripped_strength:
+        add(stripped_strength)
+
+    add(base)
+    add(no_hyphen)
     add(stripped_strength)
 
     if stripped_strength:
