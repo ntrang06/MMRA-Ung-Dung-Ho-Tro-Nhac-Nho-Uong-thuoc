@@ -59,6 +59,7 @@ fun FamilyScreen(
     onAlertsClick: () -> Unit,
     onAccountClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onPermissionsClick: (linkId: String) -> Unit = {},
     familyViewModel: FamilyViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -311,6 +312,20 @@ fun FamilyScreen(
                     )
                 }
 
+                IconButton(
+                    onClick = onAlertsClick,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            R.drawable.ic_bell
+                        ),
+                        contentDescription = "Cảnh báo người thân",
+                        modifier = Modifier.size(20.dp),
+                        tint = Dark
+                    )
+                }
+
                 Box {
                     IconButton(
                         onClick = {
@@ -471,7 +486,9 @@ fun FamilyScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 89.dp),
+                            .heightIn(min = 89.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onMemberClick(member.linkId) },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement =
                             Arrangement.spacedBy(12.dp)
@@ -525,6 +542,34 @@ fun FamilyScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = Green,
                                 maxLines = 1
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = { onMemberClick(member.linkId) }
+                        ) {
+                            Text(
+                                text = if (isCaregiver) "Xem chi tiết & lịch thuốc" else "Xem chi tiết liên kết",
+                                fontSize = 12.sp,
+                                color = Green,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        TextButton(
+                            onClick = { onPermissionsClick(member.linkId) }
+                        ) {
+                            Text(
+                                text = if (isOwner) "Phân quyền chia sẻ" else "Quyền được cấp",
+                                fontSize = 12.sp,
+                                color = Green,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
@@ -595,6 +640,25 @@ fun FamilyScreen(
                             fontSize = 13.sp,
                             color = Gray
                         )
+
+                        Button(
+                            onClick = {
+                                onPermissionsClick(member.linkId)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Green
+                            )
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_settings),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Quản lý quyền chia sẻ")
+                        }
 
                         OutlinedButton(
                             onClick = {

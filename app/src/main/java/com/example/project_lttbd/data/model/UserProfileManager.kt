@@ -285,6 +285,10 @@ object UserProfileManager {
             AuthRepository.currentUser?.email.orEmpty()
         }
 
+        if (profile.phone.isNotBlank()) {
+            phone = profile.phone.trim()
+        }
+
         val modes = profile.usageMode
             .orEmpty()
             .split(',')
@@ -547,7 +551,8 @@ object UserProfileManager {
         // không đọc nhầm thông tin của tài khoản mới.
         val updates = mapOf(
             "displayName" to name,
-            "email" to email
+            "email" to email,
+            "phone" to phone
         )
 
         val expectedRevision = revision
