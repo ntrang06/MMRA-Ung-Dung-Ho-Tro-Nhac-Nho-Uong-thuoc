@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -88,16 +89,27 @@ fun ScanCameraScreen(
         }
     }
 
-    LaunchedEffect(hasPermission, lifecycleOwner) {
-        if (!hasPermission) return@LaunchedEffect
+    DisposableEffect(hasPermission, lifecycleOwner) {
+        if (!hasPermission) {
+            camera = null
+            cameraReady = false
+            flashEnabled = false
+            return@DisposableEffect onDispose {}
+        }
 
         cameraReady = false
+        var disposed = false
+        var boundProvider: ProcessCameraProvider? = null
+        var boundCamera: Camera? = null
 
         val providerFuture = ProcessCameraProvider.getInstance(context)
+        val mainExecutor = ContextCompat.getMainExecutor(context)
 
-        providerFuture.addListener({
+        val listener = Runnable {
+            if (disposed) return@Runnable
             try {
                 val provider = providerFuture.get()
+                boundProvider = provider
 
                 val preview = Preview.Builder().build().also {
                     it.surfaceProvider = previewView.surfaceProvider
@@ -107,19 +119,58 @@ fun ScanCameraScreen(
 
                 provider.unbindAll()
 
-                camera = provider.bindToLifecycle(
+                val activeCamera = provider.bindToLifecycle(
                     lifecycleOwner,
                     CameraSelector.DEFAULT_BACK_CAMERA,
                     preview,
                     imageCapture
                 )
-
+                boundCamera = activeCamera
+                camera = activeCamera
                 cameraReady = true
+
+                if (flashEnabled && activeCamera.cameraInfo.hasFlashUnit()) {
+                    activeCamera.cameraControl.enableTorch(true)
+                }
             } catch (e: Exception) {
                 Toast.makeText(
                     context,
                     "Không thể mở camera: ${e.localizedMessage ?: "Lỗi thiết bị"}",
                     Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+
+        providerFuture.addListener(listener, mainExecutor)
+
+        onDispose {
+            disposed = true
+            runCatching { boundCamera?.cameraControl?.enableTorch(false) }
+            runCatching { boundProvider?.unbindAll() }
+            camera = null
+            cameraReady = false
+        }
+    }
+
+    LaunchedEffect(camera, flashEnabled) {
+        val activeCamera = camera ?: return@LaunchedEffect
+        if (!activeCamera.cameraInfo.hasFlashUnit()) {
+            if (flashEnabled) {
+                flashEnabled = false
+            }
+            return@LaunchedEffect
+        }
+
+        val torchFuture = activeCamera.cameraControl.enableTorch(flashEnabled)
+        torchFuture.addListener({
+            try {
+                torchFuture.get()
+            } catch (_: Exception) {
+                flashEnabled = false
+                Toast.makeText(
+                    context,
+                    "Không thể điều khiển đèn flash.",
+                    Toast.LENGTH_SHORT
                 ).show()
             }
         }, ContextCompat.getMainExecutor(context))
@@ -133,18 +184,9 @@ fun ScanCameraScreen(
 
         if (!cameraReady || isCapturing) return
 
-        if (flashEnabled && camera?.cameraInfo?.hasFlashUnit() != true) {
-            Toast.makeText(
-                context,
-                "Thiết bị không hỗ trợ đèn flash.",
-                Toast.LENGTH_SHORT
-            ).show()
-            flashEnabled = false
-        }
-
-        imageCapture.flashMode =
-            if (flashEnabled) ImageCapture.FLASH_MODE_ON
-            else ImageCapture.FLASH_MODE_OFF
+        // Khi bật đèn flash (torch) để soi sáng trực tiếp, giữ FLASH_MODE_OFF để chụp ổn định
+        // với ánh sáng torch liên tục và tránh chói lóa hoặc treo AE trên một số thiết bị.
+        imageCapture.flashMode = ImageCapture.FLASH_MODE_OFF
 
         val photoFile = File(
             context.cacheDir,
@@ -165,6 +207,10 @@ fun ScanCameraScreen(
                     outputFileResults: ImageCapture.OutputFileResults
                 ) {
                     isCapturing = false
+                    if (flashEnabled) {
+                        flashEnabled = false
+                        runCatching { camera?.cameraControl?.enableTorch(false) }
+                    }
                     onCaptureClick(Uri.fromFile(photoFile))
                 }
 
@@ -201,7 +247,12 @@ fun ScanCameraScreen(
                         .clickable { onCloseClick() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("✕", color = Color.White, fontSize = 22.sp)
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_close),
+                        contentDescription = "Đóng",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -211,7 +262,6 @@ fun ScanCameraScreen(
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
-
                 }
 
                 Box(
@@ -223,23 +273,38 @@ fun ScanCameraScreen(
                             else Color(0x33FFFFFF)
                         )
                         .clickable {
-                            if (camera?.cameraInfo?.hasFlashUnit() == false) {
-                                Toast.makeText(
-                                    context,
-                                    "Camera không có đèn flash.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            } else {
-                                flashEnabled = !flashEnabled
+                            when {
+                                !hasPermission -> {
+                                    permissionLauncher.launch(Manifest.permission.CAMERA)
+                                }
+                                !cameraReady || camera == null -> {
+                                    Toast.makeText(
+                                        context,
+                                        "Camera đang khởi động, vui lòng đợi.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                camera?.cameraInfo?.hasFlashUnit() != true -> {
+                                    Toast.makeText(
+                                        context,
+                                        "Camera không có đèn flash.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                else -> {
+                                    flashEnabled = !flashEnabled
+                                }
                             }
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        "⚡",
-                        color = if (flashEnabled) Color(0xFFFACC15)
-                        else Color.White,
-                        fontSize = 22.sp
+                    Icon(
+                        painter = painterResource(
+                            id = if (flashEnabled) R.drawable.ic_flash_on else R.drawable.ic_flash_off
+                        ),
+                        contentDescription = if (flashEnabled) "Tắt đèn flash" else "Bật đèn flash",
+                        tint = if (flashEnabled) Color(0xFFFACC15) else Color.White,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
