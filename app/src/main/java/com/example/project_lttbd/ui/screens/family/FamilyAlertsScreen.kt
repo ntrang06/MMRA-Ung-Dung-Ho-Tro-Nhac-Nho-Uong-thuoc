@@ -1,6 +1,7 @@
 package com.example.project_lttbd.ui.screens.family
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -36,14 +39,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.project_lttbd.R
-import com.example.project_lttbd.data.mock.CaregiverAlert
 import com.example.project_lttbd.data.model.UserProfileManager
 import com.example.project_lttbd.ui.viewmodel.FamilyViewModel
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 @Composable
 fun FamilyAlertsScreen(
     onBackClick: () -> Unit,
-    onAlertClick: (CaregiverAlert) -> Unit = {},
+    onAlertClick: (linkId: String) -> Unit = {},
     modifier: Modifier = Modifier,
     familyViewModel: FamilyViewModel = viewModel()
 ) {
@@ -111,12 +116,22 @@ fun FamilyAlertsScreen(
                         .background(Color(0xFFDDF2EE)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = UserProfileManager.getInitials(),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 13.sp
-                    )
+                    val ownAvatar = UserProfileManager.currentAvatarBitmap
+                    if (ownAvatar != null) {
+                        Image(
+                            bitmap = ownAvatar.asImageBitmap(),
+                            contentDescription = "Ảnh đại diện tài khoản",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text(
+                            text = UserProfileManager.getInitials(),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 13.sp
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
@@ -164,7 +179,14 @@ fun FamilyAlertsScreen(
             } else if (alerts.isNotEmpty()) {
                 alerts.forEach { alert ->
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                if (alert.linkId.isNotBlank()) {
+                                    onAlertClick(alert.linkId)
+                                }
+                            },
                         shape = RoundedCornerShape(16.dp),
                         color = Color.White,
                         border = BorderStroke(1.dp, Color(0xFFFCA5A5))
@@ -198,7 +220,7 @@ fun FamilyAlertsScreen(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "Ngày: ${alert.localDate} • Lúc: ${alert.scheduledAt.take(16).replace("T", " ")}",
+                                    text = formatAlertDateTime(alert.localDate, alert.scheduledAt),
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         color = Color(0xFF4B5563)
                                     )
@@ -288,7 +310,7 @@ fun FamilyAlertsScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Người chăm sóc chỉ nhận được thông báo khi chủ sở hữu lịch cấp quyền 'Nhận cảnh báo trễ liều' (receiveMissedDoseAlerts) trong mục Phân quyền.",
+                        text = "Bạn sẽ nhận được thông báo ngay khi người thân có liều uống bị trễ hoặc bỏ lỡ, nếu người thân đã bật quyền \"Nhận cảnh báo trễ liều\" trong phần Phân quyền chia sẻ.",
                         style = MaterialTheme.typography.bodySmall.copy(
                             color = Color(0xFF6B7280),
                             lineHeight = 18.sp
@@ -304,12 +326,20 @@ fun FamilyAlertsScreen(
 
 @Composable
 private fun spanStatus(status: String) {
+    val label = when (status.trim().uppercase()) {
+        "MISSED" -> "BỎ LỠ"
+        "PENDING" -> "TRỄ GIỜ"
+        "TAKEN" -> "ĐÃ UỐNG"
+        "SKIPPED" -> "BỎ QUA"
+        "SNOOZED" -> "ĐÃ HOÃN"
+        else -> "CẦN KIỂM TRA"
+    }
     Surface(
         shape = RoundedCornerShape(6.dp),
         color = Color(0xFFFEE2E2)
     ) {
         Text(
-            text = status.uppercase(),
+            text = label,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFFDC2626),
@@ -318,4 +348,49 @@ private fun spanStatus(status: String) {
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }
+}
+
+private fun formatAlertDateTime(localDate: String, scheduledAt: String): String {
+    val dateParts = localDate.split("-")
+    val dateDisplay = if (dateParts.size == 3) {
+        "${dateParts[2]}/${dateParts[1]}/${dateParts[0]}"
+    } else {
+        localDate
+    }
+    val timeDisplay = formatAlertTime(scheduledAt)
+    return if (timeDisplay.isNotBlank()) {
+        "Ngày $dateDisplay • Liều lúc $timeDisplay"
+    } else {
+        "Ngày $dateDisplay"
+    }
+}
+
+private fun formatAlertTime(isoString: String): String {
+    val patterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+        "yyyy-MM-dd'T'HH:mm:ssXXX",
+        "yyyy-MM-dd'T'HH:mmXXX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSSSSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss"
+    )
+    val vnZone = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
+    for (pattern in patterns) {
+        try {
+            val parser = SimpleDateFormat(pattern, Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+                isLenient = false
+            }
+            val parsed = parser.parse(isoString)
+            if (parsed != null) {
+                return SimpleDateFormat("HH:mm", Locale.US).apply {
+                    timeZone = vnZone
+                }.format(parsed)
+            }
+        } catch (_: Exception) {
+        }
+    }
+    return ""
 }

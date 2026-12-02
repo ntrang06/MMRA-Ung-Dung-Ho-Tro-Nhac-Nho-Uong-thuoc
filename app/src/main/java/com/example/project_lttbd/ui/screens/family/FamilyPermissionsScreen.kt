@@ -269,30 +269,20 @@ fun FamilyPermissionsScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(54.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Color(0xFFDDF2EE)
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(
-                                        R.drawable.ic_users
-                                    ),
-                                    contentDescription = null,
-                                    tint = PermissionGreen
-                                )
-                            }
+                            FamilyMemberAvatar(
+                                displayName = member.memberDisplayName,
+                                avatarUrl = member.memberAvatarUrl,
+                                size = 54.dp,
+                                backgroundColor = Color(0xFFDDF2EE),
+                                textColor = PermissionGreen,
+                                fontSize = 19.sp
+                            )
 
                             Spacer(Modifier.width(12.dp))
 
                             Column {
-                                // API chưa cung cấp tên hồ sơ.
                                 Text(
-                                    text = "Người thân đã liên kết",
+                                    text = resolveMemberDisplayName(member),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 17.sp,
                                     color = PermissionText

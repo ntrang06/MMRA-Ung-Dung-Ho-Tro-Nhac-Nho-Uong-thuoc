@@ -1,6 +1,6 @@
 
 import logging
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import (
@@ -10,15 +10,17 @@ from fastapi import (
     Query,
     Response,
 )
+from firebase_admin import messaging
 from google.api_core.exceptions import GoogleAPICallError
 from google.cloud.firestore_v1.base_query import FieldFilter
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.deps import (
     AuthenticatedUser,
     CurrentUser,
 )
 from app.api.v1.endpoints import family
+from app.core.firebase import get_firebase_app
 from app.repositories import schedule_repository
 from app.repositories.medication_repository import (
     MedicationRepository,
@@ -86,6 +88,27 @@ class FamilyAlertsResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[FamilyAlert]
+
+
+class CaregiverReminderRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    doseId: Annotated[
+        str | None,
+        Field(default=None, pattern=r"^[0-9a-f]{64}$"),
+    ] = None
+    localDate: date | None = None
+
+
+class CaregiverReminderResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    linkId: str
+    doseId: str
+    status: str
+    sentCount: int
+    title: str
+    body: str
 
 
 # ============================================================
@@ -495,6 +518,276 @@ def get_family_alerts(
         )
 
         return FamilyAlertsResponse(items=alerts)
+
+    except HTTPException:
+        raise
+
+    except GoogleAPICallError:
+        raise family_read_unavailable() from None
+
+
+# ============================================================
+# 6. POST - GỬI LỜI NHẮC FCM CHO NGƯỜI THÂN
+# ============================================================
+
+_VN_TZ = timezone(timedelta(hours=7))
+
+
+def _format_dose_medicine_label(dose: dict) -> str:
+    snapshot = dose.get("medicineSnapshot") or {}
+    if not isinstance(snapshot, dict):
+        return "uống thuốc"
+
+    name = str(snapshot.get("medicineName") or "").strip()
+    if not name:
+        return "uống thuốc"
+
+    strength = str(snapshot.get("strength") or "").strip()
+    strength_unit = str(snapshot.get("strengthUnit") or "").strip()
+
+    if strength and strength_unit:
+        if strength.lower().endswith(strength_unit.lower()):
+            return f"{name} {strength}"
+        return f"{name} {strength} {strength_unit}"
+    if strength:
+        return f"{name} {strength}"
+    return name
+
+
+def _format_dose_time_str(dose: dict) -> str:
+    minute = dose.get("minuteOfDay")
+    if isinstance(minute, int) and not isinstance(minute, bool) and 0 <= minute < 1440:
+        return f"{minute // 60:02d}:{minute % 60:02d}"
+
+    scheduled_at = dose.get("scheduledAt")
+    if isinstance(scheduled_at, str):
+        try:
+            scheduled_at = datetime.fromisoformat(scheduled_at.replace("Z", "+00:00"))
+        except ValueError:
+            scheduled_at = None
+
+    if isinstance(scheduled_at, datetime):
+        if scheduled_at.tzinfo is None:
+            scheduled_at = scheduled_at.replace(tzinfo=timezone.utc)
+        return scheduled_at.astimezone(_VN_TZ).strftime("%H:%M")
+
+    return "đến giờ"
+
+
+def _list_owner_fcm_tokens(owner_uid: str) -> list[str]:
+    db = family.get_firestore_client()
+    snapshots = (
+        db.collection("users")
+        .document(owner_uid)
+        .collection("devices")
+        .stream()
+    )
+
+    preferred: list[str] = []
+    fallback: list[str] = []
+    seen_preferred: set[str] = set()
+    seen_fallback: set[str] = set()
+
+    for snapshot in snapshots:
+        if not getattr(snapshot, "exists", True):
+            continue
+        data = snapshot.to_dict() or {}
+        token = str(data.get("fcmToken") or "").strip()
+        if not token:
+            continue
+
+        if data.get("notificationsEnabled") is False:
+            if token not in seen_fallback:
+                seen_fallback.add(token)
+                fallback.append(token)
+        else:
+            if token not in seen_preferred:
+                seen_preferred.add(token)
+                preferred.append(token)
+
+    return preferred or fallback
+
+
+def send_fcm_notification(
+    token: str,
+    title: str,
+    body: str,
+    data: dict[str, str],
+) -> str:
+    message = messaging.Message(
+        token=token,
+        notification=messaging.Notification(
+            title=title,
+            body=body,
+        ),
+        data=data,
+    )
+    return messaging.send(message, app=get_firebase_app())
+
+
+def _select_remindable_dose(
+    owner: CurrentUser,
+    payload: CaregiverReminderRequest,
+) -> dict:
+    if payload.doseId is not None:
+        dose = MedicationRepository.get_dose(owner, payload.doseId)
+        if dose is None:
+            raise shared_data_error(
+                "dose_not_found",
+                "Không tìm thấy liều uống cần nhắc.",
+                404,
+            )
+        return dose
+
+    target_date = payload.localDate or datetime.now(_VN_TZ).date()
+    saved_doses = MedicationRepository.list_doses(owner, target_date)
+    if not saved_doses:
+        raise shared_data_error(
+            "no_dose_to_remind",
+            "Người thân chưa có liều uống nào trong ngày cần nhắc.",
+            404,
+        )
+
+    missed = [
+        dose
+        for dose in saved_doses
+        if str(dose.get("status") or "").upper() == DoseStatus.MISSED.value
+    ]
+    if missed:
+        return missed[0]
+
+    pending = [
+        dose
+        for dose in saved_doses
+        if str(dose.get("status") or "").upper() == DoseStatus.PENDING.value
+    ]
+    if pending:
+        return pending[0]
+
+    if any(
+        str(dose.get("status") or "").upper() == DoseStatus.TAKEN.value
+        for dose in saved_doses
+    ):
+        raise shared_data_error(
+            "dose_already_taken",
+            "Người thân đã uống thuốc, không cần gửi lời nhắc.",
+            409,
+        )
+
+    raise shared_data_error(
+        "no_unconfirmed_dose",
+        "Không có liều uống nào chưa xác nhận hoặc bị trễ để gửi lời nhắc.",
+        409,
+    )
+
+
+@router.post(
+    "/members/{link_id}/remind",
+    response_model=CaregiverReminderResponse,
+)
+def send_caregiver_reminder(
+    link_id: LinkId,
+    payload: CaregiverReminderRequest,
+    user: AuthenticatedUser,
+    response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+
+    try:
+        owner = get_shared_owner(
+            link_id,
+            user,
+            "viewDoseStatus",
+        )
+
+        if user.uid == owner.uid:
+            raise shared_data_error(
+                "permission_denied",
+                "Chỉ người chăm sóc mới có thể gửi lời nhắc.",
+                403,
+            )
+
+        dose = _select_remindable_dose(owner, payload)
+        dose_status = str(dose.get("status") or "").upper()
+
+        if dose_status == DoseStatus.TAKEN.value:
+            raise shared_data_error(
+                "dose_already_taken",
+                "Liều thuốc này đã được xác nhận đã uống, không gửi lời nhắc.",
+                409,
+            )
+
+        if dose_status not in {
+            DoseStatus.PENDING.value,
+            DoseStatus.MISSED.value,
+        }:
+            raise shared_data_error(
+                "dose_not_remindable",
+                "Chỉ có thể gửi lời nhắc cho liều chưa xác nhận hoặc bị trễ.",
+                409,
+            )
+
+        ensure_permission_still_active(
+            link_id,
+            user,
+            "viewDoseStatus",
+        )
+
+        dose_id = str(dose.get("doseId") or "")
+        title = "Lời nhắc từ người thân"
+        med_label = _format_dose_medicine_label(dose)
+        time_str = _format_dose_time_str(dose)
+        body = (
+            f"Người chăm sóc vừa gửi lời nhắc: Bạn có liều {med_label} "
+            f"lúc {time_str} chưa được xác nhận. Hãy kiểm tra tình trạng uống thuốc nhé."
+        )
+
+        tokens = _list_owner_fcm_tokens(owner.uid)
+        if not tokens:
+            raise shared_data_error(
+                "owner_device_not_found",
+                "Chưa tìm thấy thiết bị nhận thông báo của người thân.",
+                404,
+            )
+
+        fcm_data = {
+            "type": "caregiver_reminder",
+            "linkId": link_id,
+            "doseId": dose_id,
+            "title": title,
+            "body": body,
+        }
+
+        sent_count = 0
+        for token in tokens:
+            try:
+                send_fcm_notification(
+                    token=token,
+                    title=title,
+                    body=body,
+                    data=fcm_data,
+                )
+                sent_count += 1
+            except Exception:
+                logger.warning(
+                    "Failed sending caregiver FCM reminder to an owner device."
+                )
+
+        if sent_count == 0:
+            raise shared_data_error(
+                "fcm_send_failed",
+                "Không thể gửi thông báo đẩy lúc này. Vui lòng thử lại.",
+                503,
+            )
+
+        return CaregiverReminderResponse(
+            linkId=link_id,
+            doseId=dose_id,
+            status="sent",
+            sentCount=sent_count,
+            title=title,
+            body=body,
+        )
 
     except HTTPException:
         raise

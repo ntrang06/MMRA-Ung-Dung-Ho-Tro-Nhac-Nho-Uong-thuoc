@@ -2,6 +2,11 @@
 package com.example.project_lttbd.data.remote
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
@@ -116,6 +121,9 @@ class MedicineLookupRepository(
 ) {
     companion object {
         private val sharedCache = LookupTtlCache()
+        private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val inFlightLock = Any()
+        private val inFlightRequests = HashMap<String, Deferred<List<MedicineLookupCandidate>>>()
 
         private val isLocalServer: Boolean
             get() = ApiConfig.BASE_URL.startsWith(
@@ -196,6 +204,43 @@ class MedicineLookupRepository(
             }
         }
 
+        val normalizedKey = cache.normalizeKey(value)
+        if (!bypassCache && cache === sharedCache) {
+            val deferred = synchronized(inFlightLock) {
+                cache.get(value)?.let { cached ->
+                    return cached
+                }
+                val existing = inFlightRequests[normalizedKey]
+                if (existing != null && existing.isActive) {
+                    existing
+                } else {
+                    var createdRef: Deferred<List<MedicineLookupCandidate>>? = null
+                    val created = prefetchScope.async {
+                        try {
+                            executeFind(value)
+                        } finally {
+                            synchronized(inFlightLock) {
+                                if (inFlightRequests[normalizedKey] === createdRef) {
+                                    inFlightRequests.remove(normalizedKey)
+                                }
+                            }
+                        }
+                    }
+                    createdRef = created
+                    inFlightRequests[normalizedKey] = created
+                    created
+                }
+            }
+
+            return deferred.await()
+        }
+
+        return executeFind(value)
+    }
+
+    private suspend fun executeFind(
+        value: String
+    ): List<MedicineLookupCandidate> {
         val authHeader = BackendSession.authorizationHeader()
         var lastError: Throwable? = null
 

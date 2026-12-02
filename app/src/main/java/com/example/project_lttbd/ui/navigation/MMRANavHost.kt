@@ -1245,6 +1245,11 @@ fun MMRANavHost(
                     navController.navigate(
                         MMRADestinations.MY_ACCOUNT
                     )
+                },
+                onPermissionsClick = { linkId ->
+                    navController.navigate(
+                        MMRADestinations.familyPermissions(linkId)
+                    )
                 }
             )
         }
@@ -1259,11 +1264,14 @@ fun MMRANavHost(
 
         composable(MMRADestinations.FAMILY_INVITE_DETAIL) {
             FamilyInviteDetailScreen(
-                onAcceptSuccess = { linkId ->
+                onAcceptSuccess = { _ ->
                     navController.navigate(
-                        MMRADestinations.familyMemberDetail(linkId)
+                        MMRADestinations.FAMILY
                     ) {
-                        popUpTo(MMRADestinations.FAMILY)
+                        popUpTo(MMRADestinations.FAMILY) {
+                            inclusive = true
+                        }
+                        launchSingleTop = true
                     }
                 },
                 onBackClick = {
@@ -1357,10 +1365,10 @@ fun MMRANavHost(
                 onBackClick = {
                     navController.popBackStack()
                 },
-                onAlertClick = { alert ->
+                onAlertClick = { linkId ->
                     navController.navigate(
                         MMRADestinations.familyMemberDetail(
-                            alert.memberId
+                            linkId
                         )
                     )
                 }

@@ -55,6 +55,9 @@ import com.google.zxing.MultiFormatWriter
 import com.example.project_lttbd.R
 import com.example.project_lttbd.ui.components.MMRATextField
 import com.example.project_lttbd.ui.viewmodel.FamilyViewModel
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 @Composable
 fun InviteFamilyScreen(
@@ -265,7 +268,7 @@ fun InviteFamilyScreen(
                         color = Color(0xFFEAF5F2)
                     ) {
                         Text(
-                            text = "Mã QR được tạo từ mã mời thực tế của Backend (hiệu lực 24 giờ).",
+                            text = "Mã QR dùng một lần và có hiệu lực trong 24 giờ kể từ khi tạo.",
                             style = MaterialTheme.typography.bodySmall.copy(
                                 color = MaterialTheme.colorScheme.primary,
                                 fontSize = 11.sp
@@ -507,12 +510,33 @@ private fun StepRow(number: String, text: String) {
 }
 
 private fun formatExpiresAt(expiresAtIso: String): String {
-    return try {
-        val cleanIso = expiresAtIso.take(19).replace("T", " ")
-        "$cleanIso (UTC)"
-    } catch (_: Exception) {
-        expiresAtIso
+    val patterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+        "yyyy-MM-dd'T'HH:mm:ssXXX",
+        "yyyy-MM-dd'T'HH:mmXXX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSSSSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss"
+    )
+    val vnZone = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
+    for (pattern in patterns) {
+        try {
+            val parser = SimpleDateFormat(pattern, Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+                isLenient = false
+            }
+            val parsed = parser.parse(expiresAtIso)
+            if (parsed != null) {
+                return SimpleDateFormat("HH:mm - dd/MM/yyyy", Locale.US).apply {
+                    timeZone = vnZone
+                }.format(parsed)
+            }
+        } catch (_: Exception) {
+        }
     }
+    return expiresAtIso.take(16).replace("T", " ")
 }
 
 private fun generateQrBitmap(text: String, width: Int = 512, height: Int = 512): Bitmap? {

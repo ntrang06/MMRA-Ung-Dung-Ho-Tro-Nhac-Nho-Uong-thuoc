@@ -34,7 +34,9 @@ data class FamilyMemberResponseDto(
     @SerializedName("role") val role: String,
     @SerializedName("memberUid") val memberUid: String,
     @SerializedName("status") val status: String,
-    @SerializedName("permissions") val permissions: FamilyPermissionsDto
+    @SerializedName("permissions") val permissions: FamilyPermissionsDto,
+    @SerializedName("memberDisplayName") val memberDisplayName: String? = null,
+    @SerializedName("memberAvatarUrl") val memberAvatarUrl: String? = null
 )
 
 data class FamilyMembersResponseDto(
@@ -82,4 +84,18 @@ data class FamilyAlertDto(
 
 data class FamilyAlertsResponseDto(
     @SerializedName("items") val items: List<FamilyAlertDto>
+)
+
+data class CaregiverReminderRequestDto(
+    @SerializedName("doseId") val doseId: String? = null,
+    @SerializedName("localDate") val localDate: String? = null
+)
+
+data class CaregiverReminderResponseDto(
+    @SerializedName("linkId") val linkId: String,
+    @SerializedName("doseId") val doseId: String,
+    @SerializedName("status") val status: String,
+    @SerializedName("sentCount") val sentCount: Int = 0,
+    @SerializedName("title") val title: String = "",
+    @SerializedName("body") val body: String = ""
 )

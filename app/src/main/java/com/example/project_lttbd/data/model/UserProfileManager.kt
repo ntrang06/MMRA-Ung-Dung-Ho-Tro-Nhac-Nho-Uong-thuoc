@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Base64
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -19,8 +20,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.MessageDigest
 
 object UserProfileManager {
@@ -280,6 +285,10 @@ object UserProfileManager {
             AuthRepository.currentUser?.email.orEmpty()
         }
 
+        if (profile.phone.isNotBlank()) {
+            phone = profile.phone.trim()
+        }
+
         val modes = profile.usageMode
             .orEmpty()
             .split(',')
@@ -304,6 +313,142 @@ object UserProfileManager {
                 !profile.usageMode.isNullOrBlank()
             )
             .apply()
+
+        syncAvatarWithRemoteProfile(context, uid, profile.avatarUrl)
+    }
+
+    private fun syncAvatarWithRemoteProfile(
+        context: Context,
+        uid: String,
+        remoteAvatarUrl: String?
+    ) {
+        val localBitmap = currentAvatarBitmap
+        val normalizedRemote = remoteAvatarUrl?.trim()?.takeIf { it.isNotBlank() }
+
+        if (normalizedRemote == null) {
+            if (localBitmap != null && hasCustomAvatar(context)) {
+                val encoded = encodeAvatarDataUri(localBitmap)
+                if (encoded != null) {
+                    syncAvatarUrlToRemote(uid, encoded)
+                }
+            }
+            return
+        }
+
+        if (localBitmap != null) return
+
+        val expectedRevision = revision
+        scope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                loadAvatarBitmapFromString(normalizedRemote)
+            }
+            if (
+                loaded != null &&
+                AuthRepository.currentUid == uid &&
+                activeUid == uid &&
+                revision == expectedRevision &&
+                currentAvatarBitmap == null
+            ) {
+                currentAvatarBitmap = loaded
+            }
+        }
+    }
+
+    private fun syncAvatarUrlToRemote(
+        uid: String,
+        avatarUrl: String?
+    ) {
+        scope.launch {
+            try {
+                if (AuthRepository.currentUid == uid && activeUid == uid) {
+                    UserProfileRepository.updateProfile(
+                        uid,
+                        mapOf("avatarUrl" to avatarUrl)
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(
+                    TAG,
+                    "Chưa đồng bộ được ảnh đại diện lên hồ sơ.",
+                    error
+                )
+            }
+        }
+    }
+
+    fun encodeAvatarDataUri(bitmap: Bitmap): String? {
+        return try {
+            val maxSide = 200
+            val width = bitmap.width
+            val height = bitmap.height
+            val scaled = if (width > maxSide || height > maxSide) {
+                val ratio = maxSide.toFloat() / maxOf(width, height).toFloat()
+                Bitmap.createScaledBitmap(
+                    bitmap,
+                    (width * ratio).toInt().coerceAtLeast(1),
+                    (height * ratio).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                bitmap
+            }
+            val bytes = ByteArrayOutputStream().use { out ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 75, out)
+                out.toByteArray()
+            }
+            if (scaled !== bitmap) {
+                scaled.recycle()
+            }
+            "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+        } catch (error: Exception) {
+            Log.w(TAG, "Không thể mã hóa ảnh đại diện.", error)
+            null
+        }
+    }
+
+    fun decodeAvatarDataUri(value: String?): Bitmap? {
+        val raw = value?.trim() ?: return null
+        if (!raw.startsWith("data:image/", ignoreCase = true)) return null
+        val commaIndex = raw.indexOf(',')
+        if (commaIndex <= 0 || commaIndex >= raw.length - 1) return null
+        return try {
+            val decodedBytes = Base64.decode(raw.substring(commaIndex + 1), Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun loadAvatarBitmapFromString(value: String?): Bitmap? {
+        val raw = value?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        if (raw.startsWith("data:image/", ignoreCase = true)) {
+            return decodeAvatarDataUri(raw)
+        }
+        if (raw.startsWith("https://", ignoreCase = true) || raw.startsWith("http://", ignoreCase = true)) {
+            return try {
+                val connection = (URL(raw).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
+                    doInput = true
+                }
+                try {
+                    if (connection.responseCode in 200..299) {
+                        connection.inputStream.use { stream ->
+                            BitmapFactory.decodeStream(stream)
+                        }
+                    } else {
+                        null
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+        return null
     }
 
     fun applyProfile(
@@ -406,7 +551,8 @@ object UserProfileManager {
         // không đọc nhầm thông tin của tài khoản mới.
         val updates = mapOf(
             "displayName" to name,
-            "email" to email
+            "email" to email,
+            "phone" to phone
         )
 
         val expectedRevision = revision
@@ -482,6 +628,11 @@ object UserProfileManager {
             tempCapturedBitmap = null
             tempSelectedUri = null
 
+            val encoded = encodeAvatarDataUri(bitmap)
+            if (encoded != null) {
+                syncAvatarUrlToRemote(uid, encoded)
+            }
+
             true
         } catch (error: Exception) {
             Log.w(
@@ -510,6 +661,8 @@ object UserProfileManager {
             currentAvatarBitmap = null
             tempCapturedBitmap = null
             tempSelectedUri = null
+
+            syncAvatarUrlToRemote(uid, null)
 
             true
         } catch (error: Exception) {
