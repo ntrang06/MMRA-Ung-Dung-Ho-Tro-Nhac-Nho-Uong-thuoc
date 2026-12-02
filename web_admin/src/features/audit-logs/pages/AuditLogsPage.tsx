@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
-import { apiFetch } from "../api/client";
-import { EmptyState } from "../components/EmptyState";
-import type { AuditLogItem } from "../types";
+import { apiFetch } from "../../../shared/api/client";
+import { EmptyState } from "../../../shared/components/EmptyState";
+import type { AuditLogItem } from "../../../shared/types";
 
 export function AuditLogsPage() {
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
