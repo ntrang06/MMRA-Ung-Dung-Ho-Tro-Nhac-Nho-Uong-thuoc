@@ -34,6 +34,7 @@ import com.example.project_lttbd.data.model.UserProfileManager
 import com.example.project_lttbd.data.remote.dto.family.SharedDoseDto
 import com.example.project_lttbd.ui.viewmodel.FamilyViewModel
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -87,6 +88,10 @@ fun FamilyScreen(
 
     val today = remember { todayDate() }
 
+    var selectedDate by remember {
+        mutableStateOf(today)
+    }
+
     LaunchedEffect(Unit) {
         familyViewModel.loadMembers()
     }
@@ -113,7 +118,7 @@ fun FamilyScreen(
         mutableStateOf<String?>(null)
     }
 
-    LaunchedEffect(selectedLinkId, canViewDoses, today) {
+    LaunchedEffect(selectedLinkId, canViewDoses, selectedDate) {
         requestedLinkId = null
 
         val id = selectedLinkId
@@ -123,14 +128,14 @@ fun FamilyScreen(
 
             familyViewModel.loadSharedDoses(
                 id,
-                today
+                selectedDate
             )
         }
     }
 
     val ready = canViewDoses &&
             requestedLinkId == selectedLinkId &&
-            familyViewModel.activeDoseDate == today &&
+            familyViewModel.activeDoseDate == selectedDate &&
             !familyViewModel.isLoadingSharedData &&
             familyViewModel.sharedDataError == null
 
@@ -181,7 +186,7 @@ fun FamilyScreen(
                     )
 
                     Text(
-                        "Người được chăm sóc • $today",
+                        "Người được chăm sóc • ${displayDate(selectedDate)}",
                         fontSize = 12.sp,
                         color = Gray
                     )
@@ -196,7 +201,11 @@ fun FamilyScreen(
                     )
                 } else if (doses.isEmpty()) {
                     Text(
-                        "Chưa có liều thuốc hôm nay.",
+                        if (selectedDate == today) {
+                            "Chưa có liều thuốc hôm nay."
+                        } else {
+                            "Chưa có liều thuốc trong ngày ${displayDate(selectedDate)}."
+                        },
                         color = Gray
                     )
                 } else {
@@ -486,9 +495,9 @@ fun FamilyScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 89.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { onMemberClick(member.linkId) },
+                            .clickable { onMemberClick(member.linkId) }
+                            .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement =
                             Arrangement.spacedBy(12.dp)
@@ -496,7 +505,7 @@ fun FamilyScreen(
                         FamilyMemberAvatar(
                             displayName = member.memberDisplayName,
                             avatarUrl = member.memberAvatarUrl,
-                            size = 56.dp,
+                            size = 54.dp,
                             backgroundColor = GreenLight,
                             textColor = Green,
                             fontSize = 19.sp
@@ -510,7 +519,7 @@ fun FamilyScreen(
                             Text(
                                 text = resolveMemberDisplayName(member),
                                 fontSize = 16.sp,
-                                lineHeight = 19.sp,
+                                lineHeight = 20.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Dark,
                                 maxLines = 2,
@@ -535,8 +544,8 @@ fun FamilyScreen(
                             Text(
                                 text = "ĐÃ LIÊN KẾT",
                                 modifier = Modifier.padding(
-                                    horizontal = 8.dp,
-                                    vertical = 6.dp
+                                    horizontal = 9.dp,
+                                    vertical = 5.dp
                                 ),
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
@@ -546,45 +555,118 @@ fun FamilyScreen(
                         }
                     }
 
+                    HorizontalDivider(color = Border)
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(
-                            onClick = { onMemberClick(member.linkId) }
+                        OutlinedButton(
+                            onClick = { onMemberClick(member.linkId) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, Border),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = Color(0xFFF2F8F6),
+                                contentColor = Green
+                            ),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
                         ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_calendar),
+                                contentDescription = null,
+                                tint = Green,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
                             Text(
-                                text = if (isCaregiver) "Xem chi tiết & lịch thuốc" else "Xem chi tiết liên kết",
+                                text = if (isCaregiver) {
+                                    "Chi tiết & lịch"
+                                } else {
+                                    "Chi tiết liên kết"
+                                },
                                 fontSize = 12.sp,
                                 color = Green,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
-                        TextButton(
-                            onClick = { onPermissionsClick(member.linkId) }
+                        OutlinedButton(
+                            onClick = { onPermissionsClick(member.linkId) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, Border),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = Color(0xFFF2F8F6),
+                                contentColor = Green
+                            ),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
                         ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_shield_check),
+                                contentDescription = null,
+                                tint = Green,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
                             Text(
-                                text = if (isOwner) "Phân quyền chia sẻ" else "Quyền được cấp",
+                                text = if (isOwner) {
+                                    "Phân quyền"
+                                } else {
+                                    "Quyền được cấp"
+                                },
                                 fontSize = 12.sp,
                                 color = Green,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
                     if (members.size > 1) {
-                        Box {
-                            TextButton(
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
                                 onClick = {
                                     showMemberMenu = true
-                                }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(38.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, Border),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Color.White,
+                                    contentColor = Green
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp)
                             ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_users),
+                                    contentDescription = null,
+                                    tint = Green,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
                                 Text(
-                                    "Chọn người thân khác",
+                                    text = "Đổi người thân (${members.size})",
                                     fontSize = 12.sp,
-                                    color = Green
+                                    color = Green,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_chevron_down),
+                                    contentDescription = null,
+                                    tint = Green,
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
 
@@ -693,6 +775,88 @@ fun FamilyScreen(
                             )
                         }
                     } else {
+                        // THANH CHỌN NGÀY
+                        DashboardCard(
+                            padding = 10,
+                            gap = 4
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        selectedDate = shiftDate(selectedDate, -1)
+                                    },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_chevron_left),
+                                        contentDescription = "Ngày trước",
+                                        tint = Green,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_calendar),
+                                            contentDescription = null,
+                                            tint = Green,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = displayDate(selectedDate),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 15.sp,
+                                            color = Dark
+                                        )
+                                    }
+
+                                    if (selectedDate == today) {
+                                        Text(
+                                            text = "Hôm nay",
+                                            fontSize = 12.sp,
+                                            color = Green,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "Chạm để về hôm nay",
+                                            modifier = Modifier.clickable {
+                                                selectedDate = today
+                                            },
+                                            fontSize = 12.sp,
+                                            color = Green,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        selectedDate = shiftDate(selectedDate, 1)
+                                    },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_chevron_right),
+                                        contentDescription = "Ngày sau",
+                                        tint = Green,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+
                         if (familyViewModel.isLoadingSharedData) {
                             LinearProgressIndicator(
                                 modifier = Modifier.fillMaxWidth(),
@@ -740,11 +904,11 @@ fun FamilyScreen(
                                                 .background(Red),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Text(
-                                                "!",
-                                                fontSize = 23.sp,
-                                                color = Color.White,
-                                                fontWeight = FontWeight.Bold
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.ic_triangle_alert),
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(20.dp)
                                             )
                                         }
 
@@ -882,7 +1046,7 @@ fun FamilyScreen(
                                                 familyViewModel.sendCaregiverReminder(
                                                     linkId = member.linkId,
                                                     doseId = alert.doseId,
-                                                    localDate = today
+                                                    localDate = selectedDate
                                                 ) {
                                                     Toast.makeText(
                                                         context,
@@ -998,7 +1162,7 @@ fun FamilyScreen(
                         // TIẾN ĐỘ HÔM NAY
                         DashboardCard(
                             padding = 14,
-                            gap = 9
+                            gap = 10
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1007,24 +1171,44 @@ fun FamilyScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "Tiến độ hôm nay",
+                                    text = if (selectedDate == today) {
+                                        "Tiến độ hôm nay"
+                                    } else {
+                                        "Tiến độ ngày ${displayDate(selectedDate)}"
+                                    },
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Dark
                                 )
 
                                 Text(
-                                    "$takenCount/${doses.size} liều",
+                                    text = "$takenCount/${doses.size} liều",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Green
                                 )
                             }
 
+                            LinearProgressIndicator(
+                                progress = {
+                                    if (doses.isEmpty()) 0f else takenCount.toFloat() / doses.size.toFloat()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(100.dp)),
+                                color = Green,
+                                trackColor = Color(0xFFE6F0ED)
+                            )
+
                             if (doses.isEmpty()) {
                                 Text(
                                     text = if (ready) {
-                                        "Chưa có liều uống hôm nay."
+                                        if (selectedDate == today) {
+                                            "Chưa có liều uống hôm nay."
+                                        } else {
+                                            "Chưa có liều uống trong ngày ${displayDate(selectedDate)}."
+                                        }
                                     } else {
                                         "Đang tải liều uống..."
                                     },
@@ -1036,7 +1220,7 @@ fun FamilyScreen(
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement =
-                                            Arrangement.spacedBy(7.dp)
+                                            Arrangement.spacedBy(8.dp)
                                     ) {
                                         group.forEach { dose ->
                                             ProgressDoseTile(
@@ -1044,22 +1228,20 @@ fun FamilyScreen(
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
-
-                                        repeat(3 - group.size) {
-                                            Spacer(
-                                                Modifier.weight(1f)
-                                            )
-                                        }
                                     }
                                 }
                             }
                         }
 
-                        // HOẠT ĐỘNG GẦN ĐÂY
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement =
-                                Arrangement.spacedBy(8.dp)
+                        // HOẠT ĐỘNG & LỊCH TRÌNH LIỀU
+                        val hasPastOrRecordedActivity = doses.any { dose ->
+                            !dose.status.equals("PENDING", ignoreCase = true) ||
+                                parseDate(dose.scheduledAt)?.before(Date()) == true
+                        }
+
+                        DashboardCard(
+                            padding = 14,
+                            gap = 10
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1071,19 +1253,23 @@ fun FamilyScreen(
                                     Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "Hoạt động gần đây",
+                                    text = if (hasPastOrRecordedActivity) {
+                                        "Hoạt động trong ngày"
+                                    } else {
+                                        "Liều uống sắp tới"
+                                    },
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Dark
                                 )
 
                                 Text(
-                                    "Xem tất cả",
+                                    text = "Xem tất cả",
                                     modifier = Modifier.clickable {
                                         showAllDoses = true
                                     },
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = Green
                                 )
                             }
@@ -1091,7 +1277,11 @@ fun FamilyScreen(
                             if (recent.isEmpty()) {
                                 Text(
                                     text = if (ready) {
-                                        "Chưa có hoạt động hôm nay."
+                                        if (selectedDate == today) {
+                                            "Chưa có hoạt động hôm nay."
+                                        } else {
+                                            "Chưa có dữ liệu liều uống trong ngày ${displayDate(selectedDate)}."
+                                        }
                                     } else {
                                         "Đang tải hoạt động..."
                                     },
@@ -1099,7 +1289,11 @@ fun FamilyScreen(
                                     color = Gray
                                 )
                             } else {
-                                recent.take(3).forEach { dose ->
+                                val displayedRecent = recent.take(3)
+                                displayedRecent.forEachIndexed { index, dose ->
+                                    if (index > 0) {
+                                        HorizontalDivider(color = Border)
+                                    }
                                     RecentDoseActivity(dose)
                                 }
                             }
@@ -1119,7 +1313,7 @@ fun FamilyScreen(
                                     selectedLinkId?.let { id ->
                                         familyViewModel.loadSharedDoses(
                                             id,
-                                            today
+                                            selectedDate
                                         )
                                     }
                                 }
@@ -1182,39 +1376,51 @@ private fun ProgressDoseTile(
         else -> Gray
     }
 
+    val iconRes = when {
+        status == "TAKEN" -> R.drawable.ic_check
+        late -> R.drawable.ic_triangle_alert
+        else -> R.drawable.ic_clock
+    }
+
+    val statusLabel = when {
+        status == "TAKEN" -> "Đã uống"
+        status == "MISSED" -> "Bỏ lỡ"
+        status == "SKIPPED" -> "Đã bỏ qua"
+        status == "SNOOZED" -> "Đã hoãn"
+        late -> "Trễ giờ"
+        else -> "Sắp tới"
+    }
+
     Column(
         modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(background),
+            .clip(RoundedCornerShape(12.dp))
+            .background(background)
+            .padding(vertical = 10.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text(
-            text = when {
-                status == "TAKEN" -> "✓"
-                late -> "⚠"
-                else -> "◷"
-            },
-            color = foreground,
-            fontSize = 16.sp,
-            lineHeight = 18.sp,
-            fontWeight = FontWeight.Bold
+        Icon(
+            painter = painterResource(id = iconRes),
+            contentDescription = null,
+            tint = foreground,
+            modifier = Modifier.size(18.dp)
         )
 
-        Spacer(Modifier.height(2.dp))
+        Text(
+            text = displayTime(dose.scheduledAt),
+            fontSize = 14.sp,
+            lineHeight = 17.sp,
+            fontWeight = FontWeight.Bold,
+            color = foreground,
+            textAlign = TextAlign.Center,
+            maxLines = 1
+        )
 
         Text(
-            text = displayTime(dose.scheduledAt) + " " +
-                    when {
-                        status == "TAKEN" -> "Đã uống"
-                        status == "MISSED" -> "Bỏ lỡ"
-                        late -> "Trễ"
-                        else -> "Sắp tới"
-                    },
-            fontSize = 9.sp,
-            lineHeight = 11.sp,
-            fontWeight = FontWeight.SemiBold,
+            text = statusLabel,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Medium,
             color = foreground,
             textAlign = TextAlign.Center,
             maxLines = 1,
@@ -1227,44 +1433,81 @@ private fun ProgressDoseTile(
 private fun RecentDoseActivity(
     dose: SharedDoseDto
 ) {
-    val taken = dose.status.equals("TAKEN", true)
-    val missed = dose.status.equals("MISSED", true)
+    val status = dose.status.uppercase()
+    val taken = status == "TAKEN"
+    val missed = status == "MISSED"
+    val skipped = status == "SKIPPED"
+    val late = status == "PENDING" &&
+            parseDate(dose.scheduledAt)?.before(Date()) == true
+    val isUpcoming = !taken && !missed && !late && !skipped
 
     val background = when {
         taken -> Color(0xFFE4F5EA)
-        missed -> RedLight
+        missed || late -> RedLight
+        skipped -> Color(0xFFF0F4F4)
         else -> Color(0xFFE9F3FB)
     }
 
     val foreground = when {
         taken -> Green
-        missed -> Red
+        missed || late -> Red
+        skipped -> Gray
         else -> Blue
+    }
+
+    val iconRes = when {
+        taken -> R.drawable.ic_check
+        missed || late -> R.drawable.ic_triangle_alert
+        else -> R.drawable.ic_clock
+    }
+
+    val titleText = when {
+        taken -> "Đã uống thuốc"
+        missed -> "Bỏ lỡ liều"
+        late -> "Chưa xác nhận liều"
+        skipped -> "Đã bỏ qua"
+        status == "SNOOZED" -> "Đã hoãn liều"
+        else -> "Liều sắp tới"
+    }
+
+    val scheduledTime = displayTime(dose.scheduledAt)
+    val subtitleText = when {
+        !dose.actionAt.isNullOrBlank() ->
+            "Liều $scheduledTime • Ghi nhận lúc ${displayTime(dose.actionAt)}"
+        isUpcoming ->
+            "Dự kiến uống lúc $scheduledTime"
+        else ->
+            "Liều lúc $scheduledTime • Chưa xác nhận"
+    }
+
+    val chipLabel = when {
+        taken -> "Đã uống"
+        missed -> "Bỏ lỡ"
+        late -> "Quá giờ"
+        skipped -> "Bỏ qua"
+        status == "SNOOZED" -> "Đã hoãn"
+        else -> "Sắp tới"
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 34.dp),
+            .padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(36.dp)
                 .clip(CircleShape)
                 .background(background),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = when {
-                    taken -> "✓"
-                    missed -> "!"
-                    else -> "◷"
-                },
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = foreground
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                tint = foreground,
+                modifier = Modifier.size(16.dp)
             )
         }
 
@@ -1274,7 +1517,7 @@ private fun RecentDoseActivity(
                 Arrangement.spacedBy(2.dp)
         ) {
             Text(
-                text = doseStatus(dose),
+                text = titleText,
                 fontSize = 13.sp,
                 lineHeight = 16.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -1284,23 +1527,28 @@ private fun RecentDoseActivity(
             )
 
             Text(
-                text = "Liều lúc " +
-                        displayTime(dose.scheduledAt),
+                text = subtitleText,
                 fontSize = 11.sp,
-                lineHeight = 13.sp,
+                lineHeight = 14.sp,
                 color = Gray,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
-        Text(
-            text = displayTime(
-                dose.actionAt ?: dose.scheduledAt
-            ),
-            fontSize = 10.sp,
-            color = Gray,
-            maxLines = 1
-        )
+        Surface(
+            color = background,
+            shape = RoundedCornerShape(100.dp)
+        ) {
+            Text(
+                text = chipLabel,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = foreground,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -1373,6 +1621,41 @@ private fun todayDate(): String {
     )
     format.timeZone = VietnamZone
     return format.format(Date())
+}
+
+private fun shiftDate(
+    date: String,
+    offset: Int
+): String {
+    return try {
+        val format = SimpleDateFormat(
+            "yyyy-MM-dd",
+            Locale.US
+        )
+        format.timeZone = VietnamZone
+        format.isLenient = false
+
+        val parsed = format.parse(date) ?: return date
+
+        val calendar = Calendar.getInstance(VietnamZone)
+        calendar.time = parsed
+        calendar.add(Calendar.DAY_OF_MONTH, offset)
+
+        format.format(calendar.time)
+    } catch (_: Exception) {
+        date
+    }
+}
+
+private fun displayDate(
+    date: String
+): String {
+    val parts = date.split("-")
+    return if (parts.size == 3) {
+        "${parts[2]}/${parts[1]}/${parts[0]}"
+    } else {
+        date
+    }
 }
 
 private fun parseDate(
