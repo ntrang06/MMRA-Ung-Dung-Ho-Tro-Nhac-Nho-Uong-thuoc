@@ -1,5 +1,5 @@
 import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "../firebase/config";
+import { auth } from "../../lib/firebase/config";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://mmra-api.onrender.com";
 const IS_DEV = import.meta.env.DEV;
