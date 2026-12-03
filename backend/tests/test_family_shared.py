@@ -150,12 +150,24 @@ def test_shared_dose_has_no_medicine_details():
         actionAt=NOW,
     )
 
-    data = dose.model_dump()
+    data = dose.model_dump(exclude_none=True)
 
     assert data["status"] == "TAKEN"
-    assert "medicineName" not in data
-    assert "medicineSnapshot" not in data
-    assert "medicineId" not in data
+
+    private_fields = (
+        "medicineName",
+        "medicineSnapshot",
+        "medicineId",
+        "strength",
+        "strengthUnit",
+        "dosageForm",
+        "doseQuantity",
+        "doseUnit",
+        "mealInstruction",
+    )
+
+    for field in private_fields:
+        assert field not in data
 
 
 def test_shared_doses_reads_owner_records(monkeypatch):
@@ -240,6 +252,8 @@ def test_permission_revoked_during_read_is_rejected(
         },
     )
 
+    active_snapshot = reference.get.return_value
+
     revoked_snapshot = Mock()
     revoked_snapshot.exists = True
     revoked_snapshot.to_dict.return_value = {
@@ -247,17 +261,23 @@ def test_permission_revoked_during_read_is_rejected(
         "caregiverUid": CAREGIVER_UID,
         "status": "revoked",
         "permissions": {},
+        "shareMedicineDetails": False,
     }
 
-    reference.get.side_effect = [
-        reference.get.return_value,
-        revoked_snapshot,
-    ]
+    reference.get.return_value = active_snapshot
+
+    def fake_list_doses(user, target_date):
+        assert user.uid == OWNER_UID
+        assert target_date == TODAY
+
+        reference.get.return_value = revoked_snapshot
+
+        return []
 
     monkeypatch.setattr(
         family_shared.MedicationRepository,
         "list_doses",
-        lambda user, target_date: [],
+        fake_list_doses,
     )
 
     with pytest.raises(HTTPException) as exc:
