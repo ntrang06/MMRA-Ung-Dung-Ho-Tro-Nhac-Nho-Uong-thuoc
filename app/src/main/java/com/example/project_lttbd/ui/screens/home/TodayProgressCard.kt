@@ -1,15 +1,10 @@
+
 package com.example.project_lttbd.ui.screens.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +22,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+import com.example.project_lttbd.data.model.AppearancePreferences
+
 @Suppress("UNUSED_PARAMETER")
 @Composable
 fun TodayProgressCard(
@@ -37,8 +34,9 @@ fun TodayProgressCard(
     skippedDoses: Int = 0,
     missedDoses: Int = 0
 ) {
-    // Giữ onTimeDoses để tương thích với các chỗ đang gọi.
-    // Thẻ này hiển thị tiến độ và trạng thái thực tế của các liều.
+    val colors = MaterialTheme.colorScheme
+    val isDark = AppearancePreferences.isDarkModeEnabled
+
     val total = totalDoses.coerceAtLeast(0)
 
     val taken = takenDoses.coerceIn(
@@ -103,25 +101,50 @@ fun TodayProgressCard(
         }
     }
 
+    val circleBackground = if (isDark) {
+        Color(0xFF304E3E)
+    } else {
+        Color(0xFFE3F4E9)
+    }
+
+    val circleTrack = if (isDark) {
+        Color(0xFF526C5D)
+    } else {
+        Color(0xFFD7E2DF)
+    }
+
+    val progressColor = if (isDark) {
+        Color(0xFFAAE9C4)
+    } else {
+        Color(0xFF287A4D)
+    }
+
+    val circleLabelColor = if (isDark) {
+        Color(0xFFD4E9DC)
+    } else {
+        Color(0xFF526565)
+    }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = Color.White,
+        color = colors.surface,
         border = BorderStroke(
             width = 1.dp,
-            color = Color(0xFFD7E2DF)
+            color = colors.outlineVariant
         )
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement =
+                Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
                     .size(86.dp)
                     .background(
-                        color = Color(0xFFE3F4E9),
+                        color = circleBackground,
                         shape = CircleShape
                     ),
                 contentAlignment = Alignment.Center
@@ -130,12 +153,13 @@ fun TodayProgressCard(
                     modifier = Modifier.size(86.dp)
                 ) {
                     val strokeWidth = 6.dp.toPx()
+
                     val radius = (
                             size.minDimension - strokeWidth
                             ) / 2f
 
                     drawCircle(
-                        color = Color(0xFFD7E2DF),
+                        color = circleTrack,
                         radius = radius,
                         center = center,
                         style = Stroke(
@@ -145,7 +169,7 @@ fun TodayProgressCard(
 
                     if (progress > 0f) {
                         drawArc(
-                            color = Color(0xFF287A4D),
+                            color = progressColor,
                             startAngle = -90f,
                             sweepAngle = 360f * progress,
                             useCenter = false,
@@ -166,57 +190,73 @@ fun TodayProgressCard(
                 }
 
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalAlignment =
+                        Alignment.CenterHorizontally,
+                    verticalArrangement =
+                        Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = "$taken/$total",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 22.sp,
-                            lineHeight = 26.sp,
-                            letterSpacing = 0.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = Color(0xFF287A4D)
+                        style = MaterialTheme
+                            .typography
+                            .titleLarge
+                            .copy(
+                                fontSize = 22.sp,
+                                lineHeight = 26.sp,
+                                letterSpacing = 0.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                        color = progressColor
                     )
 
                     Text(
                         text = "ĐÃ UỐNG",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 9.sp,
-                            lineHeight = 12.sp,
-                            letterSpacing = 0.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = Color(0xFF526565)
+                        style = MaterialTheme
+                            .typography
+                            .labelSmall
+                            .copy(
+                                fontSize = 9.sp,
+                                lineHeight = 12.sp,
+                                letterSpacing = 0.sp,
+                                fontWeight =
+                                    FontWeight.SemiBold
+                            ),
+                        color = circleLabelColor
                     )
                 }
             }
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                verticalArrangement =
+                    Arrangement.spacedBy(5.dp)
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 17.sp,
-                        lineHeight = 22.sp,
-                        letterSpacing = 0.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = Color(0xFF102A2A)
+                    style = MaterialTheme
+                        .typography
+                        .titleMedium
+                        .copy(
+                            fontSize = 17.sp,
+                            lineHeight = 22.sp,
+                            letterSpacing = 0.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                    color = colors.onSurface
                 )
 
                 Text(
                     text = description,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        letterSpacing = 0.sp,
-                        fontWeight = FontWeight.Normal
-                    ),
-                    color = Color(0xFF526565)
+                    style = MaterialTheme
+                        .typography
+                        .bodySmall
+                        .copy(
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            letterSpacing = 0.sp,
+                            fontWeight = FontWeight.Normal
+                        ),
+                    color = colors.onSurfaceVariant
                 )
             }
         }

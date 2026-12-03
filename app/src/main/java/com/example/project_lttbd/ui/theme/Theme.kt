@@ -1,10 +1,17 @@
+
 package com.example.project_lttbd.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+
+import com.example.project_lttbd.data.model.AppearancePreferences
+import com.example.project_lttbd.data.model.UserProfileManager
 
 private val LightColorScheme = lightColorScheme(
     primary = MmraPrimary,
@@ -19,10 +26,12 @@ private val LightColorScheme = lightColorScheme(
 
     background = MmraBackground,
     onBackground = MmraTextPrimary,
+
     surface = MmraSurface,
     onSurface = MmraTextPrimary,
     surfaceVariant = MmraSurfaceVariant,
     onSurfaceVariant = MmraTextSecondary,
+
     outline = MmraOutline,
     outlineVariant = Color(0xFFD0DEDA),
 
@@ -33,24 +42,26 @@ private val LightColorScheme = lightColorScheme(
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF85D5C7),
-    onPrimary = Color(0xFF00382F),
-    primaryContainer = Color(0xFF005047),
-    onPrimaryContainer = Color(0xFFA1F2E3),
+    primary = Color(0xFF94DCC7),
+    onPrimary = Color(0xFF113C32),
+    primaryContainer = Color(0xFF345A4D),
+    onPrimaryContainer = Color(0xFFE7F3EE),
 
-    secondary = Color(0xFFB1CCC4),
-    onSecondary = Color(0xFF1D352F),
-    secondaryContainer = Color(0xFF344C45),
-    onSecondaryContainer = Color(0xFFCDE9E0),
+    secondary = Color(0xFFB8CEC3),
+    onSecondary = Color(0xFF182722),
+    secondaryContainer = Color(0xFF30463B),
+    onSecondaryContainer = Color(0xFFE7F3EE),
 
-    background = Color(0xFF101513),
-    onBackground = Color(0xFFDFE4E0),
-    surface = Color(0xFF171D1A),
-    onSurface = Color(0xFFDFE4E0),
-    surfaceVariant = Color(0xFF3F4945),
-    onSurfaceVariant = Color(0xFFBFC9C3),
-    outline = Color(0xFF89938D),
-    outlineVariant = Color(0xFF3F4945),
+    background = Color(0xFF182722),
+    onBackground = Color(0xFFE7F3EE),
+
+    surface = Color(0xFF25372F),
+    onSurface = Color(0xFFE7F3EE),
+    surfaceVariant = Color(0xFF30463B),
+    onSurfaceVariant = Color(0xFFB8CEC3),
+
+    outline = Color(0xFF718D7E),
+    outlineVariant = Color(0xFF42594C),
 
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
@@ -60,12 +71,35 @@ private val DarkColorScheme = darkColorScheme(
 
 @Composable
 fun MMRATheme(
-    darkTheme: Boolean = false,
+    darkTheme: Boolean =
+        AppearancePreferences.isDarkModeEnabled,
     content: @Composable () -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
-        typography = Typography,
-        content = content
+    val systemDensity = LocalDensity.current
+
+    val largeTextEnabled =
+        UserProfileManager.isLargeTextEnabled
+
+    val textMultiplier =
+        if (largeTextEnabled) 1.15f else 1f
+
+    val accessibleDensity = Density(
+        density = systemDensity.density,
+        fontScale =
+            systemDensity.fontScale * textMultiplier
     )
+
+    CompositionLocalProvider(
+        LocalDensity provides accessibleDensity
+    ) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) {
+                DarkColorScheme
+            } else {
+                LightColorScheme
+            },
+            typography = Typography,
+            content = content
+        )
+    }
 }

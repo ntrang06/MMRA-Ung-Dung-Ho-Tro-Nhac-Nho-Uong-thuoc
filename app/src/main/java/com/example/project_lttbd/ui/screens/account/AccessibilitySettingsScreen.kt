@@ -1,46 +1,27 @@
+
 package com.example.project_lttbd.ui.screens.account
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
 import com.example.project_lttbd.R
+import com.example.project_lttbd.data.model.AppearancePreferences
 import com.example.project_lttbd.data.model.UserProfileManager
 
 @Composable
@@ -48,372 +29,502 @@ fun AccessibilitySettingsScreen(
     modifier: Modifier = Modifier,
     onBackClick: () -> Unit = {},
     onSaveSuccess: () -> Unit = {},
-    onResetClick: () -> Unit = {},
+    onResetClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val primaryColor = Color(0xFF0F5B51)
-    val lightBgColor = Color(0xFFE0F0EC)
-    val darkTextColor = Color(0xFF0A3C35)
-    val subTextColor = Color(0xFF5A6E6A)
-    val borderColor = Color(0xFFE2E8E6)
-    val infoBgColor = Color(0xFFEFF6F4)
-    val iconBoxBgColor = Color(0xFFEFF7F4)
 
-    var isLargeText by remember { mutableStateOf(UserProfileManager.isLargeTextEnabled) }
-    var isVoiceGuidance by remember { mutableStateOf(UserProfileManager.isVoiceGuidanceEnabled) }
+    var isLargeText by remember {
+        mutableStateOf(
+            UserProfileManager.isLargeTextEnabled
+        )
+    }
+
+    var isDarkMode by remember {
+        mutableStateOf(
+            AppearancePreferences.isDarkModeEnabled
+        )
+    }
+
+    val primaryColor = Color(0xFF0F5B51)
+
+    // Màu của màn cài đặt đi theo chế độ
+    // đã lưu của ứng dụng.
+    val darkTheme = AppearancePreferences.isDarkModeEnabled
+
+    val background = if (darkTheme) {
+        Color(0xFF101513)
+    } else {
+        Color(0xFFFAFDFB)
+    }
+
+    val cardBackground = if (darkTheme) {
+        Color(0xFF202925)
+    } else {
+        Color.White
+    }
+
+    val titleColor = if (darkTheme) {
+        Color(0xFFE3F4ED)
+    } else {
+        Color(0xFF0A3C35)
+    }
+
+    val secondaryColor = if (darkTheme) {
+        Color(0xFFB6C8C1)
+    } else {
+        Color(0xFF5A6E6A)
+    }
+
+    val outlineColor = if (darkTheme) {
+        Color(0xFF45554E)
+    } else {
+        Color(0xFFE2E8E6)
+    }
+
+    val iconBackground = if (darkTheme) {
+        Color(0xFF30483E)
+    } else {
+        Color(0xFFEFF7F4)
+    }
+
+    val accentColor = if (darkTheme) {
+        Color(0xFF85D5C7)
+    } else {
+        primaryColor
+    }
+
+    val infoBackground = if (darkTheme) {
+        Color(0xFF263830)
+    } else {
+        Color(0xFFEFF6F4)
+    }
+
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = Color.White,
+        checkedTrackColor = primaryColor,
+        uncheckedThumbColor = Color.White,
+        uncheckedTrackColor = Color(0xFF81958D),
+        uncheckedBorderColor = Color.Transparent
+    )
 
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = Color(0xFFFAFDFB),
+        color = background
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(
+                    horizontal = 24.dp,
+                    vertical = 16.dp
+                )
         ) {
-            // Header
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = lightBgColor,
+                    color = iconBackground,
                     modifier = Modifier
                         .size(44.dp)
-                        .clickable { onBackClick() },
+                        .clickable {
+                            onBackClick()
+                        }
                 ) {
                     Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            painter = painterResource(id = R.drawable.ic_back),
-                            contentDescription = stringResource(id = R.string.cd_back_button),
-                            tint = primaryColor,
-                            modifier = Modifier.size(20.dp),
+                            painter = painterResource(
+                                R.drawable.ic_back
+                            ),
+                            contentDescription = "Quay lại",
+                            tint = accentColor,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(Modifier.width(16.dp))
 
                 Column {
                     Text(
-                        text = stringResource(id = R.string.account_accessibility),
+                        text = "Cài đặt trợ năng",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
-                        color = darkTextColor,
+                        color = titleColor
                     )
+
                     Text(
                         text = "Tùy chỉnh bất cứ lúc nào",
                         fontSize = 13.sp,
-                        color = subTextColor,
+                        color = secondaryColor
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(Modifier.height(20.dp))
 
             Text(
-                text = "Các lựa chọn hiện tại của bạn đã được lưu từ lần thiết lập đầu tiên.",
+                text = "Chọn cỡ chữ và giao diện " +
+                        "phù hợp với bạn.",
                 fontSize = 14.sp,
-                color = subTextColor,
                 lineHeight = 20.sp,
+                color = secondaryColor
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(Modifier.height(20.dp))
 
-            // Setting 1: Chữ lớn, dễ đọc
+            // 1. Chữ lớn
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, borderColor),
                 modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = cardBackground,
+                border = BorderStroke(
+                    1.dp,
+                    outlineColor
+                )
             ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = iconBoxBgColor,
                         modifier = Modifier.size(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = iconBackground
                     ) {
                         Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                painter = painterResource(id = R.drawable.ic_text_size),
+                                painter = painterResource(
+                                    R.drawable.ic_text_size
+                                ),
                                 contentDescription = null,
-                                tint = primaryColor,
-                                modifier = Modifier.size(24.dp),
+                                tint = accentColor,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(14.dp))
+                    Spacer(Modifier.width(14.dp))
 
                     Column(
                         modifier = Modifier.weight(1f),
+                        verticalArrangement =
+                            Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
-                            text = stringResource(id = R.string.setup_display_large_text_title),
+                            text = "Chữ lớn, dễ đọc",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = darkTextColor,
+                            color = titleColor
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+
                         Text(
-                            text = stringResource(id = R.string.setup_display_large_text_desc),
+                            text = "Tăng cỡ chữ " +
+                                    "để nội dung dễ đọc hơn.",
                             fontSize = 13.sp,
-                            color = subTextColor,
+                            color = secondaryColor,
+                            lineHeight = 19.sp
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+
                         Text(
-                            text = if (isLargeText) stringResource(id = R.string.setup_display_status_on) else stringResource(id = R.string.setup_display_status_off),
+                            text = if (isLargeText) {
+                                "Đang bật"
+                            } else {
+                                "Đang tắt"
+                            },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = primaryColor,
+                            color = accentColor
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(Modifier.width(8.dp))
 
                     Switch(
                         checked = isLargeText,
-                        onCheckedChange = { isLargeText = it },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = primaryColor,
-                            uncheckedThumbColor = Color.White,
-                            uncheckedTrackColor = Color(0xFFD0DDD8),
-                            uncheckedBorderColor = Color.Transparent,
-                        ),
+                        onCheckedChange = {
+                            isLargeText = it
+                        },
+                        colors = switchColors
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp))
 
-            // Setting 2: Hướng dẫn bằng giọng nói
+            // 2. Chế độ tối, không còn trùng
+            // với màn Hướng dẫn giọng nói.
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, borderColor),
                 modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = cardBackground,
+                border = BorderStroke(
+                    1.dp,
+                    outlineColor
+                )
             ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = iconBoxBgColor,
                         modifier = Modifier.size(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = iconBackground
                     ) {
                         Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_speaker),
-                                contentDescription = null,
-                                tint = primaryColor,
-                                modifier = Modifier.size(24.dp),
+                            Text(
+                                text = "☾",
+                                fontSize = 28.sp,
+                                color = accentColor
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(14.dp))
+                    Spacer(Modifier.width(14.dp))
 
                     Column(
                         modifier = Modifier.weight(1f),
+                        verticalArrangement =
+                            Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
-                            text = stringResource(id = R.string.setup_display_voice_title),
+                            text = "Chế độ tối",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = darkTextColor,
+                            color = titleColor
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+
                         Text(
-                            text = stringResource(id = R.string.setup_display_voice_desc),
+                            text = "Sử dụng nền tối, " +
+                                    "dịu mắt khi dùng ban đêm.",
                             fontSize = 13.sp,
-                            color = subTextColor,
+                            lineHeight = 19.sp,
+                            color = secondaryColor
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+
                         Text(
-                            text = if (isVoiceGuidance) stringResource(id = R.string.setup_display_status_on) else stringResource(id = R.string.setup_display_status_off),
+                            text = if (isDarkMode) {
+                                "Đang bật"
+                            } else {
+                                "Đang tắt"
+                            },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = primaryColor,
+                            color = accentColor
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(Modifier.width(8.dp))
 
                     Switch(
-                        checked = isVoiceGuidance,
-                        onCheckedChange = { isVoiceGuidance = it },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = primaryColor,
-                            uncheckedThumbColor = Color.White,
-                            uncheckedTrackColor = Color(0xFFD0DDD8),
-                            uncheckedBorderColor = Color.Transparent,
-                        ),
+                        checked = isDarkMode,
+                        onCheckedChange = {
+                            isDarkMode = it
+                        },
+                        colors = switchColors
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp))
 
-            // Preview Card
+            // Xem trước lựa chọn chưa lưu
+            val previewBackground =
+                if (isDarkMode) {
+                    Color(0xFF202925)
+                } else {
+                    Color.White
+                }
+
+            val previewTextColor =
+                if (isDarkMode) {
+                    Color(0xFFE3F4ED)
+                } else {
+                    Color(0xFF0A3C35)
+                }
+
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, borderColor),
                 modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = previewBackground,
+                border = BorderStroke(
+                    1.dp,
+                    if (isDarkMode) {
+                        Color(0xFF45554E)
+                    } else {
+                        Color(0xFFE2E8E6)
+                    }
+                )
             ) {
-                Box(
+                Column(
                     modifier = Modifier.padding(20.dp),
+                    verticalArrangement =
+                        Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Chào bạn, chữ lớn giúp đọc dễ hơn.",
-                        fontSize = if (isLargeText) 20.sp else 15.sp,
+                        text = "Xem trước giao diện",
+                        fontSize = 13.sp,
+                        color = if (isDarkMode) {
+                            Color(0xFFB6C8C1)
+                        } else {
+                            Color(0xFF5A6E6A)
+                        }
+                    )
+
+                    Text(
+                        text = "Chào bạn, chữ lớn " +
+                                "giúp đọc dễ hơn.",
+                        fontSize = if (isLargeText) {
+                            20.sp
+                        } else {
+                            15.sp
+                        },
+                        lineHeight = if (isLargeText) {
+                            28.sp
+                        } else {
+                            22.sp
+                        },
                         fontWeight = FontWeight.Bold,
-                        color = darkTextColor,
-                        lineHeight = if (isLargeText) 28.sp else 22.sp,
+                        color = previewTextColor
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(Modifier.height(24.dp))
 
-            // Primary Button: Lưu cài đặt
             Button(
                 onClick = {
-                    UserProfileManager.isLargeTextEnabled = isLargeText
-                    UserProfileManager.isVoiceGuidanceEnabled = isVoiceGuidance
-                    UserProfileManager.saveProfileInfo(context)
-                    onSaveSuccess()
+                    try {
+                        // Lưu cỡ chữ như trước.
+                        UserProfileManager
+                            .isLargeTextEnabled = isLargeText
+
+                        UserProfileManager.saveProfileInfo(
+                            context
+                        )
+
+                        // Lưu chế độ sáng/tối.
+                        AppearancePreferences.setDarkMode(
+                            context = context,
+                            enabled = isDarkMode
+                        )
+
+                        Toast.makeText(
+                            context,
+                            "Đã lưu cài đặt trợ năng.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+
+                        onSaveSuccess()
+
+                    } catch (exception: Exception) {
+                        Toast.makeText(
+                            context,
+                            "Chưa lưu được cài đặt. " +
+                                    "Vui lòng thử lại.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 },
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = primaryColor),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = primaryColor
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
+                    .height(52.dp)
             ) {
                 Text(
                     text = "Lưu cài đặt",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = Color.White
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(Modifier.height(24.dp))
 
-            // Reset Card
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, borderColor),
                 modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = cardBackground,
+                border = BorderStroke(
+                    1.dp,
+                    outlineColor
+                )
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
+                    modifier = Modifier.padding(18.dp)
                 ) {
                     Text(
                         text = "Muốn thiết lập lại từ đầu?",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        color = darkTextColor,
+                        color = titleColor
                     )
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(Modifier.height(6.dp))
 
                     Text(
-                        text = "Đặt lại lựa chọn trợ năng và xem lại hướng dẫn lần đầu. Không xóa lịch uống thuốc.",
+                        text = "Đặt lại lựa chọn trợ năng " +
+                                "và xem lại hướng dẫn lần đầu. " +
+                                "Không xóa lịch uống thuốc.",
                         fontSize = 13.sp,
-                        color = subTextColor,
-                        lineHeight = 18.sp,
+                        color = secondaryColor,
+                        lineHeight = 19.sp
                     )
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(Modifier.height(16.dp))
 
                     OutlinedButton(
                         onClick = onResetClick,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.5.dp, primaryColor),
+                        border = BorderStroke(
+                            1.5.dp,
+                            accentColor
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .heightIn(min = 48.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_rotate),
-                                contentDescription = null,
-                                tint = primaryColor,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Đặt lại thiết lập ban đầu",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = primaryColor,
-                            )
-                        }
+                        Text(
+                            text = "Đặt lại thiết lập ban đầu",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor
+                        )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(Modifier.height(20.dp))
 
-            // Info Box
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = infoBgColor,
                 modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = infoBackground
             ) {
-                Row(
+                Text(
+                    text = "Cài đặt được lưu trên thiết bị. " +
+                            "Bạn có thể thay đổi lại bất cứ lúc nào.",
                     modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_info_circle),
-                        contentDescription = null,
-                        tint = primaryColor,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .padding(top = 2.dp),
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Đăng nhập lại không làm lặp lại thiết lập. Chỉ đặt lại khi bạn muốn chọn lại các tùy chọn.",
-                        fontSize = 13.sp,
-                        color = subTextColor,
-                        lineHeight = 18.sp,
-                    )
-                }
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    color = secondaryColor
+                )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp))
         }
     }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun AccessibilitySettingsScreenPreview() {
-    AccessibilitySettingsScreen()
 }

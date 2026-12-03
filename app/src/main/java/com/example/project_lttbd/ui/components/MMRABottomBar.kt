@@ -1,3 +1,4 @@
+
 package com.example.project_lttbd.ui.components
 
 import androidx.compose.foundation.BorderStroke
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
 import com.example.project_lttbd.ui.navigation.mmraBottomNavItems
 
 @Composable
@@ -35,40 +37,56 @@ fun MMRABottomBar(
     onItemClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(30.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFD7E2DF))
+        color = colors.surface,
+        border = BorderStroke(
+            1.dp,
+            colors.outlineVariant
+        )
     ) {
         Row(
             modifier = Modifier
                 .selectableGroup()
                 .heightIn(min = 72.dp)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(
+                    horizontal = 14.dp,
+                    vertical = 8.dp
+                ),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             mmraBottomNavItems.forEach { item ->
                 val selected = currentRoute == item.route
-                val contentColor = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    Color(0xFF526565)
-                }
+
+                val contentColor =
+                    if (selected) {
+                        colors.primary
+                    } else {
+                        colors.onSurfaceVariant
+                    }
+
+                val selectedBackground =
+                    if (selected) {
+                        colors.primaryContainer
+                    } else {
+                        Color.Transparent
+                    }
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (selected) Color(0xFFD9EEEA)
-                            else Color.Transparent
-                        )
+                        .background(selectedBackground)
                         .selectable(
                             selected = selected,
                             role = Role.Tab,
-                            onClick = { onItemClick(item.route) }
+                            onClick = {
+                                onItemClick(item.route)
+                            }
                         )
                         .heightIn(min = 56.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -78,7 +96,9 @@ fun MMRABottomBar(
                     )
                 ) {
                     Icon(
-                        painter = painterResource(item.iconRes),
+                        painter = painterResource(
+                            item.iconRes
+                        ),
                         contentDescription = null,
                         tint = contentColor,
                         modifier = Modifier.size(21.dp)
@@ -86,16 +106,20 @@ fun MMRABottomBar(
 
                     Text(
                         text = item.label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            lineHeight = 13.sp,
-                            letterSpacing = 0.sp,
-                            fontWeight = if (selected) {
-                                FontWeight.Bold
-                            } else {
-                                FontWeight.Medium
-                            }
-                        ),
+                        style = MaterialTheme
+                            .typography
+                            .labelSmall
+                            .copy(
+                                fontSize = 10.sp,
+                                lineHeight = 13.sp,
+                                letterSpacing = 0.sp,
+                                fontWeight =
+                                    if (selected) {
+                                        FontWeight.Bold
+                                    } else {
+                                        FontWeight.Medium
+                                    }
+                            ),
                         color = contentColor,
                         textAlign = TextAlign.Center,
                         maxLines = 1
