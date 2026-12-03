@@ -1,3 +1,4 @@
+
 package com.example.project_lttbd.ui.screens.medicine
 
 import androidx.compose.foundation.Canvas
@@ -6,21 +7,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -32,6 +22,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+import com.example.project_lttbd.data.model.AppearancePreferences
 import com.example.project_lttbd.data.model.UserProfileManager
 import com.example.project_lttbd.ui.components.MedicineListSkeleton
 import com.example.project_lttbd.ui.components.MMRASearchField
@@ -77,14 +69,17 @@ fun MedicineScreen(
     val medicines = state.medicines.map { record ->
         record.toMedicineUiModel(
             schedules = state.schedules,
-            schedulesLoading = state.isSchedulesLoading &&
-                    !state.hasLoadedSchedules,
-            schedulesFailed = state.scheduleErrorMessage != null &&
-                    !state.hasLoadedSchedules
+            schedulesLoading =
+                state.isSchedulesLoading &&
+                        !state.hasLoadedSchedules,
+            schedulesFailed =
+                state.scheduleErrorMessage != null &&
+                        !state.hasLoadedSchedules
         )
     }
 
-    val busy = state.isLoading || state.isSchedulesLoading
+    val busy =
+        state.isLoading || state.isSchedulesLoading
 
     MedicineScreenContent(
         modifier = modifier,
@@ -92,15 +87,21 @@ fun MedicineScreen(
         ownerName = UserProfileManager.name.ifBlank {
             state.ownerName
         },
-        isLoading = busy &&
-                (!state.hasFinishedInitialLoad || !state.hasLoadedMedicines),
-        isRefreshing = busy &&
-                state.hasFinishedInitialLoad &&
-                state.hasLoadedMedicines,
+        isLoading =
+            busy &&
+                    (
+                            !state.hasFinishedInitialLoad ||
+                                    !state.hasLoadedMedicines
+                            ),
+        isRefreshing =
+            busy &&
+                    state.hasFinishedInitialLoad &&
+                    state.hasLoadedMedicines,
         hasLoadedMedicines = state.hasLoadedMedicines,
         isSignedIn = state.isSignedIn,
         errorMessage = state.errorMessage,
-        scheduleErrorMessage = state.scheduleErrorMessage,
+        scheduleErrorMessage =
+            state.scheduleErrorMessage,
         onRetry = {
             state.refresh()
         },
@@ -127,6 +128,8 @@ private fun MedicineScreenContent(
     isRefreshing: Boolean = false,
     hasLoadedMedicines: Boolean = true
 ) {
+    val colors = MaterialTheme.colorScheme
+
     var searchQuery by rememberSaveable {
         mutableStateOf("")
     }
@@ -153,13 +156,17 @@ private fun MedicineScreenContent(
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = {
-            if (isSignedIn && !isLoading && !isRefreshing) {
+            if (
+                isSignedIn &&
+                !isLoading &&
+                !isRefreshing
+            ) {
                 onRetry()
             }
         },
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFFF7FAF9))
+            .background(colors.background)
             .imePadding()
     ) {
         Column(
@@ -180,7 +187,8 @@ private fun MedicineScreenContent(
                     end = 20.dp,
                     bottom = 20.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement =
+                    Arrangement.spacedBy(12.dp)
             ) {
                 when {
                     isLoading -> {
@@ -189,32 +197,46 @@ private fun MedicineScreenContent(
 
                     !isSignedIn -> {
                         Text(
-                            text = "Vui lòng đăng nhập để xem danh sách thuốc.",
-                            modifier = Modifier.padding(top = 16.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF526565)
+                            text =
+                                "Vui lòng đăng nhập để xem danh sách thuốc.",
+                            modifier = Modifier.padding(
+                                top = 16.dp
+                            ),
+                            style = MaterialTheme
+                                .typography
+                                .bodyMedium,
+                            color = colors.onSurfaceVariant
                         )
 
-                        TextButton(onClick = onAccountClick) {
+                        TextButton(
+                            onClick = onAccountClick
+                        ) {
                             Text(
                                 text = "Mở tài khoản",
-                                color = Color(0xFF126B62)
+                                color = colors.primary
                             )
                         }
                     }
 
-                    errorMessage != null && !hasLoadedMedicines -> {
+                    errorMessage != null &&
+                            !hasLoadedMedicines -> {
                         Text(
                             text = errorMessage,
-                            modifier = Modifier.padding(top = 16.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error
+                            modifier = Modifier.padding(
+                                top = 16.dp
+                            ),
+                            style = MaterialTheme
+                                .typography
+                                .bodyMedium,
+                            color = colors.error
                         )
 
-                        TextButton(onClick = onRetry) {
+                        TextButton(
+                            onClick = onRetry
+                        ) {
                             Text(
                                 text = "Thử lại",
-                                color = Color(0xFF126B62)
+                                color = colors.primary
                             )
                         }
                     }
@@ -223,16 +245,22 @@ private fun MedicineScreenContent(
                         if (errorMessage != null) {
                             Text(
                                 text = errorMessage,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error
+                                style = MaterialTheme
+                                    .typography
+                                    .bodyMedium,
+                                color = colors.error
                             )
                         }
 
-                        if (scheduleErrorMessage != null) {
+                        if (
+                            scheduleErrorMessage != null
+                        ) {
                             Text(
                                 text = scheduleErrorMessage,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error
+                                style = MaterialTheme
+                                    .typography
+                                    .bodyMedium,
+                                color = colors.error
                             )
                         }
 
@@ -250,31 +278,42 @@ private fun MedicineScreenContent(
                             } else {
                                 "${visibleMedicines.size} kết quả"
                             },
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 17.sp,
-                                lineHeight = 22.sp,
-                                letterSpacing = 0.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = Color(0xFF102A2A)
+                            style = MaterialTheme
+                                .typography
+                                .titleMedium
+                                .copy(
+                                    fontSize = 17.sp,
+                                    lineHeight = 22.sp,
+                                    letterSpacing = 0.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                            color = colors.onBackground
                         )
 
                         if (visibleMedicines.isEmpty()) {
                             Text(
-                                text = if (medicines.isEmpty()) {
+                                text = if (
+                                    medicines.isEmpty()
+                                ) {
                                     "Bạn chưa thêm thuốc nào."
                                 } else {
                                     "Không tìm thấy thuốc phù hợp."
                                 },
-                                modifier = Modifier.padding(vertical = 16.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFF526565)
+                                modifier = Modifier.padding(
+                                    vertical = 16.dp
+                                ),
+                                style = MaterialTheme
+                                    .typography
+                                    .bodyMedium,
+                                color = colors.onSurfaceVariant
                             )
                         } else {
                             Column(
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                verticalArrangement =
+                                    Arrangement.spacedBy(12.dp)
                             ) {
-                                visibleMedicines.forEach { medicine ->
+                                visibleMedicines.forEach {
+                                        medicine ->
                                     MedicineCard(
                                         medicine = medicine,
                                         onClick = onMedicineClick
@@ -302,6 +341,8 @@ private fun AddMedicineButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
+
     Button(
         onClick = onClick,
         modifier = modifier
@@ -309,8 +350,8 @@ private fun AddMedicineButton(
             .heightIn(min = 54.dp),
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = Color(0xFF126B62),
-            contentColor = Color.White
+            containerColor = colors.primary,
+            contentColor = colors.onPrimary
         ),
         contentPadding = PaddingValues(
             horizontal = 14.dp,
@@ -318,7 +359,8 @@ private fun AddMedicineButton(
         )
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement =
+                Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Canvas(
@@ -327,7 +369,7 @@ private fun AddMedicineButton(
                 val strokeWidth = 1.8.dp.toPx()
 
                 drawLine(
-                    color = Color.White,
+                    color = colors.onPrimary,
                     start = Offset(
                         size.width * 0.2f,
                         size.height * 0.5f
@@ -341,7 +383,7 @@ private fun AddMedicineButton(
                 )
 
                 drawLine(
-                    color = Color.White,
+                    color = colors.onPrimary,
                     start = Offset(
                         size.width * 0.5f,
                         size.height * 0.2f
@@ -357,12 +399,15 @@ private fun AddMedicineButton(
 
             Text(
                 text = "Thêm thuốc",
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = 15.sp,
-                    lineHeight = 19.5.sp,
-                    letterSpacing = 0.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                style = MaterialTheme
+                    .typography
+                    .labelLarge
+                    .copy(
+                        fontSize = 15.sp,
+                        lineHeight = 19.5.sp,
+                        letterSpacing = 0.sp,
+                        fontWeight = FontWeight.Bold
+                    )
             )
         }
     }
@@ -372,31 +417,54 @@ private fun AddMedicineButton(
 internal fun MedicineNotice(
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
+    val isDark = AppearancePreferences.isDarkModeEnabled
+
+    val noticeBackground = if (isDark) {
+        Color(0xFF4B3E28)
+    } else {
+        Color(0xFFFFF1D6)
+    }
+
+    val noticeText = if (isDark) {
+        Color(0xFFFFDFA8)
+    } else {
+        Color(0xFF526565)
+    }
+
+    val noticeIconColor = if (isDark) {
+        Color(0xFFFFDFA8)
+    } else {
+        colors.primary
+    }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        color = Color(0xFFFFF1D6)
+        color = noticeBackground
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement =
+                Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Top
         ) {
             Canvas(
                 modifier = Modifier.size(16.dp)
             ) {
-                val color = Color(0xFF126B62)
                 val strokeWidth = 1.5.dp.toPx()
 
                 drawCircle(
-                    color = color,
+                    color = noticeIconColor,
                     radius = size.minDimension * 0.4f,
                     center = center,
-                    style = Stroke(width = strokeWidth)
+                    style = Stroke(
+                        width = strokeWidth
+                    )
                 )
 
                 drawCircle(
-                    color = color,
+                    color = noticeIconColor,
                     radius = size.minDimension * 0.045f,
                     center = Offset(
                         size.width * 0.5f,
@@ -405,7 +473,7 @@ internal fun MedicineNotice(
                 )
 
                 drawLine(
-                    color = color,
+                    color = noticeIconColor,
                     start = Offset(
                         size.width * 0.5f,
                         size.height * 0.48f
@@ -420,16 +488,20 @@ internal fun MedicineNotice(
             }
 
             Text(
-                text = "MMRA chỉ hỗ trợ nhắc lịch. " +
-                        "Hãy dùng thuốc theo đơn của bác sĩ.",
+                text =
+                    "MMRA chỉ hỗ trợ nhắc lịch. " +
+                            "Hãy dùng thuốc theo đơn của bác sĩ.",
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 13.sp,
-                    lineHeight = 19.5.sp,
-                    letterSpacing = 0.sp,
-                    fontWeight = FontWeight.Normal
-                ),
-                color = Color(0xFF526565)
+                style = MaterialTheme
+                    .typography
+                    .bodySmall
+                    .copy(
+                        fontSize = 13.sp,
+                        lineHeight = 19.5.sp,
+                        letterSpacing = 0.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
+                color = noticeText
             )
         }
     }

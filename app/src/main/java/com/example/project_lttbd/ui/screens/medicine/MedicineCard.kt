@@ -1,3 +1,4 @@
+
 package com.example.project_lttbd.ui.screens.medicine
 
 import androidx.compose.foundation.BorderStroke
@@ -19,7 +20,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
 import com.example.project_lttbd.R
+import com.example.project_lttbd.data.model.AppearancePreferences
 import com.example.project_lttbd.ui.components.MedicinePhoto
 import com.example.project_lttbd.ui.theme.MMRATheme
 
@@ -59,28 +62,72 @@ fun MedicineCard(
     onClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accent = medicine.accent
+    val colors = MaterialTheme.colorScheme
+    val isDark = AppearancePreferences.isDarkModeEnabled
+
+    val accentForeground = if (isDark) {
+        when (medicine.accent) {
+            MedicineAccent.GREEN ->
+                Color(0xFF94DCC7)
+
+            MedicineAccent.BLUE ->
+                Color(0xFFA9CBFF)
+
+            MedicineAccent.AMBER ->
+                Color(0xFFFFD18A)
+        }
+    } else {
+        medicine.accent.foreground
+    }
+
+    val accentBackground = if (isDark) {
+        when (medicine.accent) {
+            MedicineAccent.GREEN ->
+                Color(0xFF305247)
+
+            MedicineAccent.BLUE ->
+                Color(0xFF304761)
+
+            MedicineAccent.AMBER ->
+                Color(0xFF58462F)
+        }
+    } else {
+        medicine.accent.background
+    }
 
     Surface(
-        onClick = { onClick(medicine.medicineId) },
+        onClick = {
+            onClick(medicine.medicineId)
+        },
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFD7E2DF)),
-        shadowElevation = 2.dp
+        color = colors.surface,
+        border = BorderStroke(
+            1.dp,
+            colors.outlineVariant
+        ),
+        shadowElevation = if (isDark) {
+            0.dp
+        } else {
+            2.dp
+        }
     ) {
         Row(
             modifier = Modifier
                 .heightIn(min = 96.dp)
                 .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement =
+                Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
                 modifier = Modifier.width(54.dp),
                 shape = RoundedCornerShape(18.dp),
-                color = accent.background,
-                border = BorderStroke(1.dp, accent.foreground)
+                color = accentBackground,
+                border = BorderStroke(
+                    1.dp,
+                    accentForeground.copy(alpha = 0.65f)
+                )
             ) {
                 if (!medicine.imageUrl.isNullOrBlank()) {
                     MedicinePhoto(
@@ -101,29 +148,34 @@ fun MedicineCard(
                             ),
                         horizontalAlignment =
                             Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(
-                            4.dp,
-                            Alignment.CenterVertically
-                        )
+                        verticalArrangement =
+                            Arrangement.spacedBy(
+                                4.dp,
+                                Alignment.CenterVertically
+                            )
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.thuoc),
+                            painter = painterResource(
+                                R.drawable.thuoc
+                            ),
                             contentDescription = null,
                             modifier = Modifier.size(26.dp),
-                            tint = accent.foreground
+                            tint = accentForeground
                         )
 
                         if (medicine.medicineCode.isNotBlank()) {
                             Text(
                                 text = medicine.medicineCode,
-                                style = MaterialTheme.typography
-                                    .labelSmall.copy(
+                                style = MaterialTheme
+                                    .typography
+                                    .labelSmall
+                                    .copy(
                                         fontSize = 10.sp,
                                         lineHeight = 13.sp,
                                         letterSpacing = 0.sp,
                                         fontWeight = FontWeight.Bold
                                     ),
-                                color = accent.foreground
+                                color = accentForeground
                             )
                         }
                     }
@@ -132,25 +184,30 @@ fun MedicineCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement =
+                    Arrangement.spacedBy(3.dp)
             ) {
                 Text(
                     text = medicine.medicineName,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 17.sp,
-                        lineHeight = 22.sp,
-                        letterSpacing = 0.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = Color(0xFF102A2A)
+                    style = MaterialTheme
+                        .typography
+                        .titleMedium
+                        .copy(
+                            fontSize = 17.sp,
+                            lineHeight = 22.sp,
+                            letterSpacing = 0.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                    color = colors.onSurface
                 )
 
-                val scheduleStatus = medicine.scheduleStatusText
-                    ?: if (medicine.hasSchedule) {
-                        "Đã có lịch uống"
-                    } else {
-                        "Chưa có lịch uống"
-                    }
+                val scheduleStatus =
+                    medicine.scheduleStatusText
+                        ?: if (medicine.hasSchedule) {
+                            "Đã có lịch uống"
+                        } else {
+                            "Chưa có lịch uống"
+                        }
 
                 Text(
                     text = listOf(
@@ -159,61 +216,85 @@ fun MedicineCard(
                     )
                         .filter { it.isNotBlank() }
                         .joinToString(" • "),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 19.5.sp,
-                        letterSpacing = 0.sp,
-                        fontWeight = FontWeight.Normal
-                    ),
-                    color = Color(0xFF526565)
-                )
-
-                if (medicine.scheduleText.isNotBlank()) {
-                    Text(
-                        text = medicine.scheduleText,
-                        style = MaterialTheme.typography.bodySmall.copy(
+                    style = MaterialTheme
+                        .typography
+                        .bodySmall
+                        .copy(
                             fontSize = 13.sp,
                             lineHeight = 19.5.sp,
                             letterSpacing = 0.sp,
                             fontWeight = FontWeight.Normal
                         ),
-                        color = Color(0xFF526565)
+                    color = colors.onSurfaceVariant
+                )
+
+                if (medicine.scheduleText.isNotBlank()) {
+                    Text(
+                        text = medicine.scheduleText,
+                        style = MaterialTheme
+                            .typography
+                            .bodySmall
+                            .copy(
+                                fontSize = 13.sp,
+                                lineHeight = 19.5.sp,
+                                letterSpacing = 0.sp,
+                                fontWeight = FontWeight.Normal
+                            ),
+                        color = colors.onSurfaceVariant
                     )
                 }
             }
 
-            MedicineChevron(Modifier.size(18.dp))
+            MedicineChevron(
+                modifier = Modifier.size(18.dp),
+                color = colors.onSurfaceVariant
+            )
         }
     }
 }
 
 @Composable
 private fun MedicineChevron(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    color: Color
 ) {
     Canvas(modifier) {
-        val color = Color(0xFF526565)
         val strokeWidth = 1.8.dp.toPx()
 
         drawLine(
             color = color,
-            start = Offset(size.width * 0.38f, size.height * 0.25f),
-            end = Offset(size.width * 0.65f, size.height * 0.5f),
+            start = Offset(
+                size.width * 0.38f,
+                size.height * 0.25f
+            ),
+            end = Offset(
+                size.width * 0.65f,
+                size.height * 0.5f
+            ),
             strokeWidth = strokeWidth,
             cap = StrokeCap.Round
         )
 
         drawLine(
             color = color,
-            start = Offset(size.width * 0.65f, size.height * 0.5f),
-            end = Offset(size.width * 0.38f, size.height * 0.75f),
+            start = Offset(
+                size.width * 0.65f,
+                size.height * 0.5f
+            ),
+            end = Offset(
+                size.width * 0.38f,
+                size.height * 0.75f
+            ),
             strokeWidth = strokeWidth,
             cap = StrokeCap.Round
         )
     }
 }
 
-@Preview(showBackground = true, widthDp = 390)
+@Preview(
+    showBackground = true,
+    widthDp = 390
+)
 @Composable
 private fun MedicineCardPreview() {
     val medicines = listOf(
@@ -247,10 +328,13 @@ private fun MedicineCardPreview() {
     )
 
     MMRATheme {
-        Surface(color = Color(0xFFF5FAF9)) {
+        Surface(
+            color = MaterialTheme.colorScheme.background
+        ) {
             Column(
                 modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement =
+                    Arrangement.spacedBy(12.dp)
             ) {
                 medicines.forEach {
                     MedicineCard(

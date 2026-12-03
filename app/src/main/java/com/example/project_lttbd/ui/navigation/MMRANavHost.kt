@@ -670,7 +670,18 @@ fun MMRANavHost(
                     navController.popBackStack()
                 },
                 onContinueVerify = {
-                    navController.popBackStack()
+                    AuthRepository.signOut()
+
+                    UserProfileManager.init(context)
+
+                    navController.navigate(
+                        MMRADestinations.LOGIN
+                    ) {
+                        popUpTo(navController.graph.id) {
+                            inclusive = true
+                        }
+                        launchSingleTop = true
+                    }
                 },
                 onCancelClick = {
                     navController.popBackStack()
@@ -1381,32 +1392,59 @@ private fun authenticateAndProceed(
     navController: NavHostController,
     context: android.content.Context
 ) {
-    if (AuthRepository.currentUser == null) {
+    val user = AuthRepository.currentUser
+
+    if (user == null) {
         Toast.makeText(
             context,
-            "Vui lòng đăng nhập bằng email hoặc Google trước khi tiếp tục.",
+            "Vui lòng đăng nhập trước khi tiếp tục.",
             Toast.LENGTH_LONG
         ).show()
         return
     }
+    UserProfileManager.init(context)
+    val firebaseEmail = user.email.orEmpty().trim()
 
-    UserProfileManager.setLoggedIn(context, true)
+    if (
+        firebaseEmail.isNotBlank() &&
+        !UserProfileManager.email.equals(
+            firebaseEmail,
+            ignoreCase = true
+        )
+    ) {
+        UserProfileManager.email = firebaseEmail
+        UserProfileManager.saveProfileInfo(context)
+    }
 
-    val setupDone = UserProfileManager.isSetupCompleted(context)
+    UserProfileManager.setLoggedIn(
+        context,
+        true
+    )
+
+    val setupDone =
+        UserProfileManager.isSetupCompleted(context)
 
     if (setupDone) {
-        navController.navigate(MMRADestinations.HOME) {
-            popUpTo(MMRADestinations.WELCOME) {
+        navController.navigate(
+            MMRADestinations.HOME
+        ) {
+            popUpTo(
+                navController.graph.id
+            ) {
                 inclusive = true
             }
+            launchSingleTop = true
         }
     } else {
         navController.navigate(
             MMRADestinations.INITIAL_SETUP_TARGET
         ) {
-            popUpTo(MMRADestinations.WELCOME) {
+            popUpTo(
+                navController.graph.id
+            ) {
                 inclusive = true
             }
+            launchSingleTop = true
         }
     }
 }

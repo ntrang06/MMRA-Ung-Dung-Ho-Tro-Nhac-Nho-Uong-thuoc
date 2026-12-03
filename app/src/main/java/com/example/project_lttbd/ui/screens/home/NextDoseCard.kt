@@ -1,14 +1,9 @@
+
 package com.example.project_lttbd.ui.screens.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,13 +20,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
 import com.example.project_lttbd.R
+import com.example.project_lttbd.data.model.AppearancePreferences
 import com.example.project_lttbd.ui.theme.MMRATheme
 
-private val NextDoseBackground = Color(0xFF0A4D47)
-private val NextDoseMuted = Color(0xFFD9EEEA)
-private val NextDoseTagBackground = Color(0xFFE3F4E9)
-private val NextDoseTagText = Color(0xFF287A4D)
+private val NextDoseMuted =
+    Color(0xFFD9EEEA)
+
+private val NextDoseTagBackground =
+    Color(0xFFE3F4E9)
+
+private val NextDoseTagText =
+    Color(0xFF287A4D)
 
 @Composable
 fun NextDoseCard(
@@ -39,18 +40,49 @@ fun NextDoseCard(
     onViewDoseClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark =
+        AppearancePreferences.isDarkModeEnabled
+
+    val colors = MaterialTheme.colorScheme
+
+    val cardBackground = if (isDark) {
+        Color(0xFF285648)
+    } else {
+        Color(0xFF0A4D47)
+    }
+
+    val buttonBackground = if (isDark) {
+        Color(0xFF365F50)
+    } else {
+        Color.White
+    }
+
+    val buttonContentColor = if (isDark) {
+        Color(0xFFE7F3EE)
+    } else {
+        Color(0xFF0F5B51)
+    }
+
+    val buttonBorder = if (isDark) {
+        Color(0xFF6B9785)
+    } else {
+        Color(0xFF0F5B51)
+    }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = NextDoseBackground
+        color = cardBackground
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement =
+                Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement =
+                    Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 NextDoseTag()
@@ -58,93 +90,122 @@ fun NextDoseCard(
                 Text(
                     text = dose.countdownText,
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 16.sp,
-                        letterSpacing = 0.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
+                    style = MaterialTheme
+                        .typography
+                        .bodySmall
+                        .copy(
+                            fontSize = 13.sp,
+                            lineHeight = 16.sp,
+                            letterSpacing = 0.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
                     color = NextDoseMuted,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.End
+                    textAlign =
+                        androidx.compose.ui.text.style
+                            .TextAlign.End
                 )
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement =
+                    Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MedicineVisual(code = dose.medicineCode)
+                MedicineVisual(
+                    code = dose.medicineCode,
+                    isDark = isDark
+                )
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                    verticalArrangement =
+                        Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
                         text = dose.time,
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontSize = 38.sp,
-                            lineHeight = 38.sp,
-                            letterSpacing = 0.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
+                        style = MaterialTheme
+                            .typography
+                            .headlineLarge
+                            .copy(
+                                fontSize = 38.sp,
+                                lineHeight = 38.sp,
+                                letterSpacing = 0.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
                         color = Color.White
                     )
 
                     Text(
                         text = dose.medicineName,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 17.sp,
-                            lineHeight = 21.sp,
-                            letterSpacing = 0.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
+                        style = MaterialTheme
+                            .typography
+                            .titleMedium
+                            .copy(
+                                fontSize = 17.sp,
+                                lineHeight = 21.sp,
+                                letterSpacing = 0.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
                         color = Color.White
                     )
 
                     Text(
                         text = dose.instruction,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 16.sp,
-                            letterSpacing = 0.sp,
-                            fontWeight = FontWeight.Normal
-                        ),
+                        style = MaterialTheme
+                            .typography
+                            .bodySmall
+                            .copy(
+                                fontSize = 13.sp,
+                                lineHeight = 16.sp,
+                                letterSpacing = 0.sp,
+                                fontWeight = FontWeight.Normal
+                            ),
                         color = NextDoseMuted
                     )
                 }
             }
 
             Surface(
-                onClick = { onViewDoseClick(dose.doseId) },
+                onClick = {
+                    onViewDoseClick(dose.doseId)
+                },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                color = Color.White,
-                contentColor = MaterialTheme.colorScheme.primary,
+                color = buttonBackground,
+                contentColor = buttonContentColor,
                 border = BorderStroke(
                     width = 1.dp,
-                    color = MaterialTheme.colorScheme.primary
+                    color = buttonBorder
                 )
             ) {
                 Row(
                     modifier = Modifier
                         .heightIn(min = 50.dp)
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(
-                        8.dp,
-                        Alignment.CenterHorizontally
-                    ),
+                        .padding(
+                            horizontal = 12.dp,
+                            vertical = 12.dp
+                        ),
+                    horizontalArrangement =
+                        Arrangement.spacedBy(
+                            8.dp,
+                            Alignment.CenterHorizontally
+                        ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.thuoc),
+                        painter = painterResource(
+                            R.drawable.thuoc
+                        ),
                         contentDescription = null,
                         modifier = Modifier.size(20.dp)
                     )
 
                     Text(
                         text = "Xem liều thuốc",
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme
+                            .typography
+                            .labelLarge
                     )
                 }
             }
@@ -162,8 +223,12 @@ private fun NextDoseTag() {
         Row(
             modifier = Modifier
                 .heightIn(min = 26.dp)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                .padding(
+                    horizontal = 10.dp,
+                    vertical = 6.dp
+                ),
+            horizontalArrangement =
+                Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ClockIcon(
@@ -173,36 +238,55 @@ private fun NextDoseTag() {
 
             Text(
                 text = "LIỀU TIẾP THEO",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
-                    letterSpacing = 0.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                style = MaterialTheme
+                    .typography
+                    .labelSmall
+                    .copy(
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        letterSpacing = 0.sp,
+                        fontWeight = FontWeight.Bold
+                    )
             )
         }
     }
 }
 
 @Composable
-private fun MedicineVisual(code: String) {
+private fun MedicineVisual(
+    code: String,
+    isDark: Boolean
+) {
+    val backgroundColor = if (isDark) {
+        Color(0xFF346F5B)
+    } else {
+        Color(0xFF126B62)
+    }
+
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.primary,
-        border = BorderStroke(1.5.dp, Color.White)
+        color = backgroundColor,
+        border = BorderStroke(
+            1.5.dp,
+            Color.White
+        )
     ) {
         Column(
             modifier = Modifier
                 .size(62.dp)
                 .padding(6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(
-                3.dp,
-                Alignment.CenterVertically
-            )
+            horizontalAlignment =
+                Alignment.CenterHorizontally,
+            verticalArrangement =
+                Arrangement.spacedBy(
+                    3.dp,
+                    Alignment.CenterVertically
+                )
         ) {
             Icon(
-                painter = painterResource(R.drawable.thuoc),
+                painter = painterResource(
+                    R.drawable.thuoc
+                ),
                 contentDescription = null,
                 tint = Color.White,
                 modifier = Modifier.size(26.dp)
@@ -210,12 +294,15 @@ private fun MedicineVisual(code: String) {
 
             Text(
                 text = code,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp,
-                    letterSpacing = 0.sp,
-                    fontWeight = FontWeight.Bold
-                ),
+                style = MaterialTheme
+                    .typography
+                    .labelSmall
+                    .copy(
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        letterSpacing = 0.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
                 color = Color.White
             )
         }
@@ -232,27 +319,39 @@ private fun ClockIcon(
 
         drawCircle(
             color = color,
-            radius = size.minDimension / 2 - strokeWidth / 2,
-            style = Stroke(width = strokeWidth)
+            radius =
+                size.minDimension / 2 - strokeWidth / 2,
+            style = Stroke(
+                width = strokeWidth
+            )
         )
 
         drawLine(
             color = color,
             start = center,
-            end = Offset(center.x, size.height * 0.23f),
+            end = Offset(
+                center.x,
+                size.height * 0.23f
+            ),
             strokeWidth = strokeWidth
         )
 
         drawLine(
             color = color,
             start = center,
-            end = Offset(size.width * 0.72f, center.y),
+            end = Offset(
+                size.width * 0.72f,
+                center.y
+            ),
             strokeWidth = strokeWidth
         )
     }
 }
 
-@Preview(showBackground = true, widthDp = 390)
+@Preview(
+    showBackground = true,
+    widthDp = 390
+)
 @Composable
 private fun NextDoseCardPreview() {
     MMRATheme {

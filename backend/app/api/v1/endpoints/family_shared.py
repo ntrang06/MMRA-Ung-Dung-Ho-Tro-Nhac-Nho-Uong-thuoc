@@ -64,6 +64,14 @@ class SharedDose(BaseModel):
     actionAt: datetime | None = None
     nextReminderAt: datetime | None = None
 
+    medicineName: str | None = None
+    strength: str | None = None
+    strengthUnit: str | None = None
+    dosageForm: str | None = None
+    doseQuantity: str | None = None
+    doseUnit: str | None = None
+    mealInstruction: str | None = None
+
 
 class SharedDosesResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -322,6 +330,7 @@ def get_shared_schedules(
 @router.get(
     "/members/{link_id}/doses",
     response_model=SharedDosesResponse,
+    response_model_exclude_none=True,
 )
 def get_shared_doses(
     link_id: LinkId,
@@ -341,10 +350,19 @@ def get_shared_doses(
             "viewDoseStatus",
         )
 
-        # Không gọi DoseService.get_doses_for_date()
-        # vì hàm đó có thể tạo và thay đổi trạng thái liều.
-        #
-        # Family chỉ đọc các liều đã được lưu.
+        db = family.get_firestore_client()
+
+        link_ref = (
+            db.collection("familyLinks")
+            .document(link_id)
+        )
+
+        link_data = link_ref.get().to_dict() or {}
+
+        share_details = (
+            link_data.get("shareMedicineDetails") is True
+        )
+
         saved_doses = MedicationRepository.list_doses(
             owner,
             target_date,
@@ -353,19 +371,50 @@ def get_shared_doses(
         items = []
 
         for dose in saved_doses:
-            # Không chia sẻ tên thuốc hoặc dữ liệu chi tiết
-            # ngoài phạm vi cần thiết để theo dõi trạng thái.
-            items.append(
-                SharedDose.model_validate({
-                    "doseId": dose.get("doseId"),
-                    "localDate": dose.get("localDate"),
-                    "scheduledAt": dose.get("scheduledAt"),
-                    "status": dose.get("status"),
-                    "actionAt": dose.get("actionAt"),
-                    "nextReminderAt": dose.get(
-                        "nextReminderAt"
-                    ),
+            item = {
+                "doseId": dose.get("doseId"),
+                "localDate": dose.get("localDate"),
+                "scheduledAt": dose.get("scheduledAt"),
+                "status": dose.get("status"),
+                "actionAt": dose.get("actionAt"),
+                "nextReminderAt": dose.get(
+                    "nextReminderAt"
+                ),
+            }
+
+            if share_details:
+                medicine = dose.get("medicineSnapshot") or {}
+
+                item.update({
+                    "medicineName": medicine.get("medicineName"),
+                    "strength": medicine.get("strength"),
+                    "strengthUnit": medicine.get("strengthUnit"),
+                    "dosageForm": medicine.get("dosageForm"),
+                    "doseQuantity": dose.get("doseQuantity"),
+                    "doseUnit": dose.get("doseUnit"),
+                    "mealInstruction": dose.get("mealInstruction"),
                 })
+
+            items.append(
+                SharedDose.model_validate(item)
+            )
+
+        ensure_permission_still_active(
+            link_id,
+            user,
+            "viewDoseStatus",
+        )
+
+        latest_link = link_ref.get().to_dict() or {}
+
+        if (
+            share_details
+            and latest_link.get("shareMedicineDetails") is not True
+        ):
+            raise shared_data_error(
+                "permission_denied",
+                "Quyen chia se thong tin thuoc da thay doi.",
+                403,
             )
 
         ensure_permission_still_active(

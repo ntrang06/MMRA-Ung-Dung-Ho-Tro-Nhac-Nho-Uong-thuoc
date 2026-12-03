@@ -1,17 +1,10 @@
+
 package com.example.project_lttbd.ui.screens.home
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,9 +18,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
 import com.example.project_lttbd.R
+import com.example.project_lttbd.data.model.AppearancePreferences
 
 enum class HomeDoseStatus {
     TAKEN,
@@ -54,25 +50,32 @@ fun TodayScheduleSection(
     onDoseClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
+
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement =
+            Arrangement.spacedBy(8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement =
+                Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "Lịch uống hôm nay",
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 17.sp,
-                    lineHeight = 22.sp,
-                    letterSpacing = 0.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = Color(0xFF102A2A)
+                style = MaterialTheme
+                    .typography
+                    .titleMedium
+                    .copy(
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp,
+                        letterSpacing = 0.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                color = colors.onBackground
             )
 
             Box(
@@ -83,23 +86,32 @@ fun TodayScheduleSection(
             ) {
                 Text(
                     text = "Xem tất cả",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        letterSpacing = 0.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = Color(0xFF126B62)
+                    style = MaterialTheme
+                        .typography
+                        .labelMedium
+                        .copy(
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            letterSpacing = 0.sp,
+                            fontWeight =
+                                FontWeight.SemiBold
+                        ),
+                    color = colors.primary,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
 
         if (doses.isEmpty()) {
             Text(
-                text = "Bạn chưa có lịch uống thuốc hôm nay.",
-                modifier = Modifier.padding(vertical = 12.dp),
+                text =
+                    "Bạn chưa có lịch uống thuốc hôm nay.",
+                modifier = Modifier.padding(
+                    vertical = 12.dp
+                ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFF526565)
+                color = colors.onSurfaceVariant
             )
         } else {
             doses.forEach { dose ->
@@ -121,25 +133,38 @@ private fun TodayDoseRow(
     dose: HomeDoseUiModel,
     onClick: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+    val isDark = AppearancePreferences.isDarkModeEnabled
+
     val statusColor = when (dose.status) {
         HomeDoseStatus.TAKEN ->
-            Color(0xFF287A4D)
+            if (isDark) {
+                Color(0xFF91D8AC)
+            } else {
+                Color(0xFF287A4D)
+            }
 
         HomeDoseStatus.NEXT ->
-            Color(0xFF126B62)
+            colors.primary
 
-        HomeDoseStatus.UPCOMING ->
-            Color(0xFF526565)
+        HomeDoseStatus.UPCOMING,
+        HomeDoseStatus.SKIPPED ->
+            colors.onSurfaceVariant
 
         HomeDoseStatus.SNOOZED,
         HomeDoseStatus.UNCONFIRMED ->
-            Color(0xFFAA5B00)
-
-        HomeDoseStatus.SKIPPED ->
-            Color(0xFF526565)
+            if (isDark) {
+                Color(0xFFFFCC80)
+            } else {
+                Color(0xFFAA5B00)
+            }
 
         HomeDoseStatus.MISSED ->
-            Color(0xFFBA3028)
+            if (isDark) {
+                Color(0xFFFFB4AB)
+            } else {
+                Color(0xFFBA3028)
+            }
     }
 
     val statusText = when (dose.status) {
@@ -154,21 +179,37 @@ private fun TodayDoseRow(
 
     val iconBackground = when (dose.status) {
         HomeDoseStatus.TAKEN ->
-            Color(0xFFE3F4E9)
+            if (isDark) {
+                Color(0xFF294D39)
+            } else {
+                Color(0xFFE3F4E9)
+            }
 
         HomeDoseStatus.NEXT ->
-            Color(0xFF126B62)
+            if (isDark) {
+                Color(0xFF94DCC7)
+            } else {
+                Color(0xFF126B62)
+            }
 
         HomeDoseStatus.UPCOMING,
         HomeDoseStatus.SKIPPED ->
-            Color(0xFFEEF5F3)
+            colors.surfaceVariant
 
         HomeDoseStatus.SNOOZED,
         HomeDoseStatus.UNCONFIRMED ->
-            Color(0xFFFFF1D6)
+            if (isDark) {
+                Color(0xFF58462A)
+            } else {
+                Color(0xFFFFF1D6)
+            }
 
         HomeDoseStatus.MISSED ->
-            Color(0xFFFBE6E3)
+            if (isDark) {
+                Color(0xFF583630)
+            } else {
+                Color(0xFFFBE6E3)
+            }
     }
 
     Row(
@@ -177,23 +218,32 @@ private fun TodayDoseRow(
             .clickable(onClick = onClick)
             .heightIn(min = 56.dp)
             .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement =
+            Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = dose.time,
-            modifier = Modifier.width(46.dp),
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
-                letterSpacing = 0.sp,
-                fontWeight = FontWeight.Bold
-            ),
-            color = if (dose.status == HomeDoseStatus.NEXT) {
-                Color(0xFF126B62)
+            modifier = Modifier.width(68.dp),
+            style = MaterialTheme
+                .typography
+                .labelLarge
+                .copy(
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    letterSpacing = 0.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+            color = if (
+                dose.status == HomeDoseStatus.NEXT
+            ) {
+                colors.primary
             } else {
-                Color(0xFF526565)
-            }
+                colors.onSurface
+            },
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip
         )
 
         Box(
@@ -225,13 +275,19 @@ private fun TodayDoseRow(
 
                 else -> {
                     Icon(
-                        painter = painterResource(R.drawable.thuoc),
+                        painter = painterResource(
+                            R.drawable.thuoc
+                        ),
                         contentDescription = null,
                         modifier = Modifier.size(15.dp),
                         tint = if (
                             dose.status == HomeDoseStatus.NEXT
                         ) {
-                            Color.White
+                            if (isDark) {
+                                Color(0xFF113C32)
+                            } else {
+                                Color.White
+                            }
                         } else {
                             statusColor
                         }
@@ -242,39 +298,54 @@ private fun TodayDoseRow(
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement =
+                Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = dose.medicineName,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
-                    letterSpacing = 0.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = Color(0xFF102A2A)
+                style = MaterialTheme
+                    .typography
+                    .titleSmall
+                    .copy(
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                        letterSpacing = 0.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                color = colors.onSurface,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
             )
 
             Text(
                 text = dose.instruction,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    letterSpacing = 0.sp
-                ),
-                color = Color(0xFF526565)
+                style = MaterialTheme
+                    .typography
+                    .bodySmall
+                    .copy(
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        letterSpacing = 0.sp
+                    ),
+                color = colors.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
         Text(
             text = statusText,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-                letterSpacing = 0.sp,
-                fontWeight = FontWeight.Medium
-            ),
-            color = statusColor
+            style = MaterialTheme
+                .typography
+                .labelSmall
+                .copy(
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    letterSpacing = 0.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+            color = statusColor,
+            maxLines = 2
         )
     }
 }

@@ -1,3 +1,4 @@
+
 package com.example.project_lttbd.ui.screens.account
 
 import android.Manifest
@@ -62,6 +63,7 @@ fun CaptureAvatarScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val isPreview = LocalInspectionMode.current
+
     val mainExecutor = remember(context) {
         ContextCompat.getMainExecutor(context)
     }
@@ -86,15 +88,37 @@ fun CaptureAvatarScreen(
         mutableIntStateOf(CameraSelector.LENS_FACING_FRONT)
     }
 
-    var cameraReady by remember { mutableStateOf(false) }
-    var canSwitchCamera by remember { mutableStateOf(false) }
-    var hasFlash by remember { mutableStateOf(false) }
-    var flashOn by remember { mutableStateOf(false) }
-    var isCapturing by remember { mutableStateOf(false) }
-    var cameraError by remember { mutableStateOf<String?>(null) }
+    var cameraReady by remember {
+        mutableStateOf(false)
+    }
 
-    val screenActive = remember { AtomicBoolean(true) }
-    val latestOnPhotoCaptured by rememberUpdatedState(onPhotoCaptured)
+    var canSwitchCamera by remember {
+        mutableStateOf(false)
+    }
+
+    var hasFlash by remember {
+        mutableStateOf(false)
+    }
+
+    var flashOn by remember {
+        mutableStateOf(false)
+    }
+
+    var isCapturing by remember {
+        mutableStateOf(false)
+    }
+
+    var cameraError by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    val screenActive = remember {
+        AtomicBoolean(true)
+    }
+
+    val latestOnPhotoCaptured by rememberUpdatedState(
+        onPhotoCaptured
+    )
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -106,9 +130,16 @@ fun CaptureAvatarScreen(
         if (isPreview) {
             null
         } else {
-            LifecycleCameraController(context.applicationContext).apply {
-                setEnabledUseCases(CameraController.IMAGE_CAPTURE)
-                imageCaptureFlashMode = ImageCapture.FLASH_MODE_OFF
+            LifecycleCameraController(
+                context.applicationContext
+            ).apply {
+                setEnabledUseCases(
+                    CameraController.IMAGE_CAPTURE
+                )
+
+                imageCaptureFlashMode =
+                    ImageCapture.FLASH_MODE_OFF
+
                 imageCaptureResolutionSelector =
                     ResolutionSelector.Builder()
                         .setResolutionStrategy(
@@ -130,13 +161,16 @@ fun CaptureAvatarScreen(
             PreviewView(context).apply {
                 implementationMode =
                     PreviewView.ImplementationMode.COMPATIBLE
-                scaleType = PreviewView.ScaleType.FILL_CENTER
+
+                scaleType =
+                    PreviewView.ScaleType.FILL_CENTER
             }
         }
     }
 
     DisposableEffect(Unit) {
         screenActive.set(true)
+
         onDispose {
             screenActive.set(false)
         }
@@ -145,10 +179,15 @@ fun CaptureAvatarScreen(
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                hasPermission = ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.CAMERA
-                ) == PackageManager.PERMISSION_GRANTED
+                hasPermission =
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.CAMERA
+                    ) == PackageManager.PERMISSION_GRANTED
+            }
+
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                flashOn = false
             }
         }
 
@@ -160,9 +199,16 @@ fun CaptureAvatarScreen(
     }
 
     LaunchedEffect(Unit) {
-        if (!isPreview && !hasPermission && !permissionRequested) {
+        if (
+            !isPreview &&
+            !hasPermission &&
+            !permissionRequested
+        ) {
             permissionRequested = true
-            permissionLauncher.launch(Manifest.permission.CAMERA)
+
+            permissionLauncher.launch(
+                Manifest.permission.CAMERA
+            )
         }
     }
 
@@ -176,26 +222,35 @@ fun CaptureAvatarScreen(
         var disposed = false
 
         cameraReady = false
+        canSwitchCamera = false
         hasFlash = false
         flashOn = false
         cameraError = null
 
-        val streamObserver = Observer<PreviewView.StreamState> { state ->
-            if (!disposed) {
-                cameraReady = state == PreviewView.StreamState.STREAMING
-                if (cameraReady) {
-                    hasFlash = controller?.cameraInfo
-                        ?.hasFlashUnit() == true
+        val streamObserver =
+            Observer<PreviewView.StreamState> { state ->
+                if (!disposed) {
+                    cameraReady =
+                        state == PreviewView.StreamState.STREAMING
+
+                    if (cameraReady) {
+                        hasFlash =
+                            controller?.cameraInfo
+                                ?.hasFlashUnit() == true
+                    } else {
+                        hasFlash = false
+                        flashOn = false
+                    }
                 }
             }
-        }
 
         if (
             controller != null &&
             previewView != null &&
             hasPermission
         ) {
-            val initialization = controller.initializationFuture
+            val initialization =
+                controller.initializationFuture
 
             initialization.addListener(
                 {
@@ -203,9 +258,12 @@ fun CaptureAvatarScreen(
                         try {
                             initialization.get()
 
-                            val selector = CameraSelector.Builder()
-                                .requireLensFacing(lensFacing)
-                                .build()
+                            val selector =
+                                CameraSelector.Builder()
+                                    .requireLensFacing(
+                                        lensFacing
+                                    )
+                                    .build()
 
                             val otherFacing =
                                 if (
@@ -217,38 +275,55 @@ fun CaptureAvatarScreen(
                                     CameraSelector.LENS_FACING_FRONT
                                 }
 
-                            val otherSelector = CameraSelector.Builder()
-                                .requireLensFacing(otherFacing)
-                                .build()
+                            val otherSelector =
+                                CameraSelector.Builder()
+                                    .requireLensFacing(
+                                        otherFacing
+                                    )
+                                    .build()
 
                             if (!controller.hasCamera(selector)) {
-                                if (controller.hasCamera(otherSelector)) {
+                                if (
+                                    controller.hasCamera(
+                                        otherSelector
+                                    )
+                                ) {
                                     lensFacing = otherFacing
                                 } else {
                                     cameraError =
-                                        "Không tìm thấy camera trên thiết bị."
+                                        "Không tìm thấy camera " +
+                                                "trên thiết bị."
                                 }
                             } else {
                                 canSwitchCamera =
-                                    controller.hasCamera(otherSelector)
+                                    controller.hasCamera(
+                                        otherSelector
+                                    )
 
-                                controller.cameraSelector = selector
+                                controller.cameraSelector =
+                                    selector
+
                                 controller.imageCaptureFlashMode =
                                     ImageCapture.FLASH_MODE_OFF
 
-                                previewView.controller = controller
+                                previewView.controller =
+                                    controller
 
-                                previewView.previewStreamState.observe(
-                                    lifecycleOwner,
-                                    streamObserver
+                                previewView.previewStreamState
+                                    .observe(
+                                        lifecycleOwner,
+                                        streamObserver
+                                    )
+
+                                controller.bindToLifecycle(
+                                    lifecycleOwner
                                 )
-
-                                controller.bindToLifecycle(lifecycleOwner)
                             }
                         } catch (_: Exception) {
                             cameraError =
-                                "Không mở được camera. Hãy đóng ứng dụng " +
-                                        "khác đang dùng camera rồi thử lại."
+                                "Không mở được camera. " +
+                                        "Hãy đóng ứng dụng khác " +
+                                        "đang dùng camera rồi thử lại."
                         }
                     }
                 },
@@ -258,20 +333,46 @@ fun CaptureAvatarScreen(
 
         onDispose {
             disposed = true
+
+            try {
+                controller?.enableTorch(false)
+            } catch (_: Exception) {
+            }
+
             previewView?.previewStreamState
                 ?.removeObserver(streamObserver)
+
             previewView?.controller = null
+
             controller?.unbind()
         }
     }
 
-    LaunchedEffect(controller, flashOn) {
-        controller?.imageCaptureFlashMode =
-            if (flashOn) {
-                ImageCapture.FLASH_MODE_ON
-            } else {
-                ImageCapture.FLASH_MODE_OFF
-            }
+    // Bật đèn LED liên tục khi người dùng bật Flash.
+    // Không sử dụng FLASH_MODE_ON vì chế độ đó chỉ
+    // kích hoạt flash tại thời điểm chụp ảnh.
+    LaunchedEffect(
+        controller,
+        cameraReady,
+        hasFlash,
+        flashOn,
+        lensFacing
+    ) {
+        val currentController = controller
+            ?: return@LaunchedEffect
+
+        val shouldEnableTorch =
+            cameraReady && hasFlash && flashOn
+
+        try {
+            currentController.enableTorch(
+                shouldEnableTorch
+            )
+        } catch (_: Exception) {
+            flashOn = false
+            cameraError =
+                "Không thể bật đèn flash trên camera này."
+        }
     }
 
     Surface(
@@ -281,13 +382,19 @@ fun CaptureAvatarScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(
+                    rememberScrollState()
+                )
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment =
+                    Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .padding(
+                        horizontal = 20.dp,
+                        vertical = 16.dp
+                    )
             ) {
                 Surface(
                     onClick = onBackClick,
@@ -300,7 +407,9 @@ fun CaptureAvatarScreen(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_back),
+                            painter = painterResource(
+                                R.drawable.ic_back
+                            ),
                             contentDescription = "Quay lại",
                             tint = Color.White,
                             modifier = Modifier.size(20.dp)
@@ -317,6 +426,7 @@ fun CaptureAvatarScreen(
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
+
                     Text(
                         text = "Bước 1 / 3 • Chụp ảnh",
                         fontSize = 13.sp,
@@ -337,18 +447,28 @@ fun CaptureAvatarScreen(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    if (hasPermission && previewView != null) {
+                    if (
+                        hasPermission &&
+                        previewView != null
+                    ) {
                         AndroidView(
-                            factory = { previewView },
+                            factory = {
+                                previewView
+                            },
                             modifier = Modifier.fillMaxSize()
                         )
 
                         if (cameraReady) {
-                            Canvas(Modifier.fillMaxSize()) {
+                            Canvas(
+                                Modifier.fillMaxSize()
+                            ) {
                                 drawCircle(
                                     color = Color.White,
-                                    radius = size.minDimension * 0.38f,
-                                    style = Stroke(width = 2.dp.toPx())
+                                    radius =
+                                        size.minDimension * 0.38f,
+                                    style = Stroke(
+                                        width = 2.dp.toPx()
+                                    )
                                 )
                             }
                         }
@@ -359,20 +479,26 @@ fun CaptureAvatarScreen(
                             Column(
                                 horizontalAlignment =
                                     Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(20.dp)
+                                modifier =
+                                    Modifier.padding(20.dp)
                             ) {
                                 Text(
-                                    text = "Cho phép truy cập camera " +
-                                            "để chụp ảnh đại diện.",
+                                    text =
+                                        "Cho phép truy cập camera " +
+                                                "để chụp ảnh đại diện.",
                                     color = Color.White,
-                                    textAlign = TextAlign.Center
+                                    textAlign =
+                                        TextAlign.Center
                                 )
 
-                                Spacer(Modifier.height(12.dp))
+                                Spacer(
+                                    Modifier.height(12.dp)
+                                )
 
                                 Button(
                                     onClick = {
                                         permissionRequested = true
+
                                         permissionLauncher.launch(
                                             Manifest.permission.CAMERA
                                         )
@@ -399,7 +525,8 @@ fun CaptureAvatarScreen(
                                     }
                                 ) {
                                     Text(
-                                        text = "Mở cài đặt ứng dụng",
+                                        text =
+                                            "Mở cài đặt ứng dụng",
                                         color = Color.White
                                     )
                                 }
@@ -411,7 +538,8 @@ fun CaptureAvatarScreen(
                                 text = cameraError.orEmpty(),
                                 color = Color.White,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(24.dp)
+                                modifier =
+                                    Modifier.padding(24.dp)
                             )
                         }
 
@@ -423,7 +551,11 @@ fun CaptureAvatarScreen(
                                 CircularProgressIndicator(
                                     color = Color.White
                                 )
-                                Spacer(Modifier.height(12.dp))
+
+                                Spacer(
+                                    Modifier.height(12.dp)
+                                )
+
                                 Text(
                                     text = "Đang mở camera…",
                                     color = Color.White
@@ -434,46 +566,52 @@ fun CaptureAvatarScreen(
 
                     if (cameraReady) {
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
+                            shape =
+                                RoundedCornerShape(20.dp),
                             color = Color(0xCC2C4541),
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .padding(top = 16.dp)
                         ) {
                             Text(
-                                text = "Đặt khuôn mặt vào giữa khung",
+                                text =
+                                    "Đặt khuôn mặt vào giữa khung",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
-                                modifier = Modifier.padding(
-                                    horizontal = 16.dp,
-                                    vertical = 8.dp
-                                )
+                                modifier =
+                                    Modifier.padding(
+                                        horizontal = 16.dp,
+                                        vertical = 8.dp
+                                    )
                             )
                         }
 
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape =
+                                RoundedCornerShape(12.dp),
                             color = Color(0xCC2C4541),
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .padding(bottom = 16.dp)
                         ) {
                             Text(
-                                text = if (
-                                    lensFacing ==
-                                    CameraSelector.LENS_FACING_FRONT
-                                ) {
-                                    "Camera trước"
-                                } else {
-                                    "Camera sau"
-                                },
+                                text =
+                                    if (
+                                        lensFacing ==
+                                        CameraSelector.LENS_FACING_FRONT
+                                    ) {
+                                        "Camera trước"
+                                    } else {
+                                        "Camera sau"
+                                    },
                                 color = Color.White,
                                 fontSize = 12.sp,
-                                modifier = Modifier.padding(
-                                    horizontal = 16.dp,
-                                    vertical = 6.dp
-                                )
+                                modifier =
+                                    Modifier.padding(
+                                        horizontal = 16.dp,
+                                        vertical = 6.dp
+                                    )
                             )
                         }
                     }
@@ -488,11 +626,13 @@ fun CaptureAvatarScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    horizontalAlignment =
+                        Alignment.CenterHorizontally,
                     modifier = Modifier.padding(24.dp)
                 ) {
                     Text(
-                        text = "Nhìn thẳng • Chọn nơi đủ sáng",
+                        text =
+                            "Nhìn thẳng • Chọn nơi đủ sáng",
                         color = subTextColor,
                         fontSize = 14.sp
                     )
@@ -500,7 +640,8 @@ fun CaptureAvatarScreen(
                     Spacer(Modifier.height(24.dp))
 
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment =
+                            Alignment.CenterVertically,
                         horizontalArrangement =
                             Arrangement.SpaceEvenly,
                         modifier = Modifier.fillMaxWidth()
@@ -512,11 +653,19 @@ fun CaptureAvatarScreen(
                                 R.drawable.ic_flash_off
                             },
                             label = when {
-                                !hasFlash -> "Không có flash"
-                                flashOn -> "Flash bật"
-                                else -> "Flash tắt"
+                                !hasFlash ->
+                                    "Không có flash"
+
+                                flashOn ->
+                                    "Flash bật"
+
+                                else ->
+                                    "Flash tắt"
                             },
-                            enabled = cameraReady && hasFlash && !isCapturing,
+                            enabled =
+                                cameraReady &&
+                                        hasFlash &&
+                                        !isCapturing,
                             onClick = {
                                 flashOn = !flashOn
                             }
@@ -524,7 +673,8 @@ fun CaptureAvatarScreen(
 
                         Surface(
                             onClick = {
-                                val currentController = controller
+                                val currentController =
+                                    controller
 
                                 if (
                                     currentController != null &&
@@ -564,11 +714,13 @@ fun CaptureAvatarScreen(
                                                             )
 
                                                         isCapturing = false
+
                                                         latestOnPhotoCaptured(
                                                             bitmap
                                                         )
                                                     } catch (_: Exception) {
                                                         isCapturing = false
+
                                                         cameraError =
                                                             "Không đọc được " +
                                                                     "ảnh vừa chụp. " +
@@ -586,6 +738,7 @@ fun CaptureAvatarScreen(
                                                         screenActive.get()
                                                     ) {
                                                         isCapturing = false
+
                                                         cameraError =
                                                             "Chụp ảnh chưa " +
                                                                     "thành công. " +
@@ -596,57 +749,78 @@ fun CaptureAvatarScreen(
                                         )
                                     } catch (_: Exception) {
                                         isCapturing = false
+
                                         cameraError =
                                             "Camera chưa sẵn sàng. " +
                                                     "Hãy chờ rồi chụp lại."
                                     }
                                 }
                             },
-                            enabled = cameraReady && !isCapturing,
+                            enabled =
+                                cameraReady &&
+                                        !isCapturing,
                             shape = CircleShape,
                             color = primaryColor,
                             border = BorderStroke(
                                 4.dp,
                                 Color.White
                             ),
-                            modifier = Modifier.size(80.dp)
+                            modifier =
+                                Modifier.size(80.dp)
                         ) {
                             Box(
-                                contentAlignment = Alignment.Center,
+                                contentAlignment =
+                                    Alignment.Center,
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 if (isCapturing) {
                                     CircularProgressIndicator(
                                         color = Color.White,
-                                        modifier = Modifier.size(30.dp)
+                                        modifier =
+                                            Modifier.size(30.dp)
                                     )
                                 } else {
                                     Icon(
-                                        painter = painterResource(
-                                            R.drawable.ic_camera
-                                        ),
-                                        contentDescription = "Chụp ảnh",
+                                        painter =
+                                            painterResource(
+                                                R.drawable.ic_camera
+                                            ),
+                                        contentDescription =
+                                            "Chụp ảnh",
                                         tint = Color.White,
-                                        modifier = Modifier.size(30.dp)
+                                        modifier =
+                                            Modifier.size(30.dp)
                                     )
                                 }
                             }
                         }
 
                         CaptureAvatarControl(
-                            icon = R.drawable.ic_switch_camera,
+                            icon =
+                                R.drawable.ic_switch_camera,
                             label = "Đổi camera",
-                            enabled = cameraReady &&
-                                    canSwitchCamera && !isCapturing,
+                            enabled =
+                                cameraReady &&
+                                        canSwitchCamera &&
+                                        !isCapturing,
                             onClick = {
-                                lensFacing = if (
-                                    lensFacing ==
-                                    CameraSelector.LENS_FACING_FRONT
-                                ) {
-                                    CameraSelector.LENS_FACING_BACK
-                                } else {
-                                    CameraSelector.LENS_FACING_FRONT
+                                // Tắt đèn trước khi đổi camera.
+                                flashOn = false
+
+                                try {
+                                    controller?.enableTorch(false)
+                                } catch (_: Exception) {
                                 }
+
+                                lensFacing =
+                                    if (
+                                        lensFacing ==
+                                        CameraSelector.LENS_FACING_FRONT
+                                    ) {
+                                        CameraSelector.LENS_FACING_BACK
+                                    } else {
+                                        CameraSelector.LENS_FACING_FRONT
+                                    }
                             }
                         )
                     }
@@ -654,17 +828,20 @@ fun CaptureAvatarScreen(
                     Spacer(Modifier.height(16.dp))
 
                     Text(
-                        text = if (isCapturing) {
-                            "Đang chụp…"
-                        } else {
-                            "Chụp ảnh"
-                        },
+                        text =
+                            if (isCapturing) {
+                                "Đang chụp…"
+                            } else {
+                                "Chụp ảnh"
+                            },
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF0A3C35)
                     )
 
-                    TextButton(onClick = onCancelClick) {
+                    TextButton(
+                        onClick = onCancelClick
+                    ) {
                         Text(
                             text = "Hủy",
                             color = subTextColor,
@@ -687,7 +864,8 @@ private fun CaptureAvatarControl(
     onClick: () -> Unit
 ) {
     Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment =
+            Alignment.CenterHorizontally,
         modifier = Modifier.width(92.dp)
     ) {
         Surface(
@@ -742,12 +920,18 @@ private fun capturedAvatarBitmap(
 
     val resize = min(
         1f,
-        1600f / max(cropped.width, cropped.height).toFloat()
+        1600f / max(
+            cropped.width,
+            cropped.height
+        ).toFloat()
     )
 
     val matrix = Matrix().apply {
         postScale(resize, resize)
-        postRotate(image.imageInfo.rotationDegrees.toFloat())
+
+        postRotate(
+            image.imageInfo.rotationDegrees.toFloat()
+        )
 
         if (mirror) {
             postScale(-1f, 1f)

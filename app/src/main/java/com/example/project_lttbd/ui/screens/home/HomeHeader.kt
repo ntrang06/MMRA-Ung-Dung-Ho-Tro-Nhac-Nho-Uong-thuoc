@@ -1,19 +1,11 @@
+
 package com.example.project_lttbd.ui.screens.home
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,11 +36,17 @@ fun HomeHeader(
     avatarBitmap: Bitmap? = null,
     hasUnreadNotifications: Boolean = false
 ) {
+    val colors = MaterialTheme.colorScheme
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(
+                horizontal = 20.dp,
+                vertical = 10.dp
+            ),
+        horizontalArrangement =
+            Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(
@@ -62,8 +60,10 @@ fun HomeHeader(
                     letterSpacing = 0.sp,
                     fontWeight = FontWeight.Bold
                 ),
-                color = Color(0xFF102A2A)
+                color = colors.onBackground
             )
+
+            Spacer(Modifier.height(4.dp))
 
             Text(
                 text = dateText,
@@ -73,12 +73,13 @@ fun HomeHeader(
                     letterSpacing = 0.sp,
                     fontWeight = FontWeight.Normal
                 ),
-                color = Color(0xFF526565)
+                color = colors.onSurfaceVariant
             )
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement =
+                Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -89,10 +90,11 @@ fun HomeHeader(
                     onClick = onNotificationsClick,
                     modifier = Modifier.fillMaxSize(),
                     shape = CircleShape,
-                    color = Color(0xFFEEF5F3)
+                    color = colors.surfaceVariant
                 ) {
                     NotificationBell(
-                        modifier = Modifier.padding(11.dp)
+                        modifier = Modifier.padding(11.dp),
+                        color = colors.onSurface
                     )
                 }
 
@@ -100,7 +102,10 @@ fun HomeHeader(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = 9.dp, end = 9.dp)
+                            .padding(
+                                top = 9.dp,
+                                end = 9.dp
+                            )
                             .size(8.dp)
                             .clip(CircleShape)
                             .background(Color(0xFFE53935))
@@ -116,21 +121,25 @@ fun HomeHeader(
                     modifier = Modifier
                         .width(52.dp)
                         .heightIn(min = 56.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(
-                        3.dp,
-                        Alignment.CenterVertically
-                    )
+                    horizontalAlignment =
+                        Alignment.CenterHorizontally,
+                    verticalArrangement =
+                        Arrangement.spacedBy(
+                            3.dp,
+                            Alignment.CenterVertically
+                        )
                 ) {
                     Surface(
                         modifier = Modifier.size(36.dp),
                         shape = CircleShape,
-                        color = Color(0xFFD9EEEA)
+                        color = colors.primaryContainer
                     ) {
                         if (avatarBitmap != null) {
                             Image(
-                                bitmap = avatarBitmap.asImageBitmap(),
-                                contentDescription = "Ảnh đại diện",
+                                bitmap =
+                                    avatarBitmap.asImageBitmap(),
+                                contentDescription =
+                                    "Ảnh đại diện",
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop
                             )
@@ -140,14 +149,18 @@ fun HomeHeader(
                             ) {
                                 Text(
                                     text = initials,
-                                    style = MaterialTheme.typography
-                                        .titleMedium.copy(
+                                    style = MaterialTheme
+                                        .typography
+                                        .titleMedium
+                                        .copy(
                                             fontSize = 18.sp,
                                             lineHeight = 22.sp,
                                             letterSpacing = 0.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight =
+                                                FontWeight.Bold
                                         ),
-                                    color = Color(0xFF126B62)
+                                    color =
+                                        colors.onPrimaryContainer
                                 )
                             }
                         }
@@ -155,13 +168,17 @@ fun HomeHeader(
 
                     Text(
                         text = "Tài khoản",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 9.sp,
-                            lineHeight = 11.sp,
-                            letterSpacing = 0.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = Color(0xFF126B62)
+                        style = MaterialTheme
+                            .typography
+                            .labelSmall
+                            .copy(
+                                fontSize = 9.sp,
+                                lineHeight = 11.sp,
+                                letterSpacing = 0.sp,
+                                fontWeight =
+                                    FontWeight.SemiBold
+                            ),
+                        color = colors.primary
                     )
                 }
             }
@@ -171,12 +188,12 @@ fun HomeHeader(
 
 @Composable
 private fun NotificationBell(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    color: Color
 ) {
     Canvas(modifier = modifier) {
         val scaleX = size.width / 24f
         val scaleY = size.height / 24f
-        val bellColor = Color(0xFF102A2A)
 
         val outline = Path().apply {
             moveTo(
@@ -230,7 +247,7 @@ private fun NotificationBell(
 
         drawPath(
             path = outline,
-            color = bellColor,
+            color = color,
             style = Stroke(
                 width = 1.8.dp.toPx(),
                 cap = StrokeCap.Round
@@ -238,7 +255,7 @@ private fun NotificationBell(
         )
 
         drawLine(
-            color = bellColor,
+            color = color,
             start = Offset(
                 10 * scaleX,
                 21 * scaleY
