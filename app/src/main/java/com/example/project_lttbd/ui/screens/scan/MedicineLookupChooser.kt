@@ -339,7 +339,10 @@ fun MedicineLookupChooser(
             keyboardActions = KeyboardActions(
                 onSearch = {
                     manualMode = true
-                    search(automatic = false)
+                    search(
+                        automatic = false,
+                        bypassCache = true
+                    )
                 }
             ),
             modifier = Modifier.fillMaxWidth()
@@ -348,7 +351,10 @@ fun MedicineLookupChooser(
         Button(
             onClick = {
                 manualMode = true
-                search(automatic = false)
+                search(
+                    automatic = false,
+                    bypassCache = true
+                )
             },
             enabled = query.trim().length >= 3 && !loading,
             modifier = Modifier
@@ -356,7 +362,7 @@ fun MedicineLookupChooser(
                 .heightIn(min = 56.dp)
         ) {
             Text(
-                if (loading) "Đang tìm..." else "Tìm thuốc",
+                text = if (loading) "Đang tìm..." else "Tìm thuốc",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -518,14 +524,6 @@ fun MedicineLookupChooser(
         }
 
         HorizontalDivider()
-
-        Text(
-            text = "Thông tin được lấy từ danh mục thuốc (Cục Quản lý Dược VN, openFDA, Health Canada). " +
-                "Hãy luôn đối chiếu với hộp thuốc hoặc đơn thuốc trước khi lưu.",
-            fontSize = 15.sp,
-            lineHeight = 22.sp
-        )
-
         OutlinedButton(
             onClick = {
                 searchJob?.cancel()

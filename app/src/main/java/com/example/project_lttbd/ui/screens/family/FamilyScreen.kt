@@ -477,6 +477,9 @@ fun FamilyScreen(
                         enabled = !isRefreshing,
                         onMemberSelected = { id ->
                             selectedLinkId = id
+                        },
+                        onRevokeClick = {
+                            showRevokeDialog = true
                         }
                     )
 
@@ -496,39 +499,13 @@ fun FamilyScreen(
                                 color = colors.secondaryText
                             )
 
-                            Text(
-                                text = "Bạn vẫn có thể quản lý thuốc và lịch uống tại các tab tương ứng.",
-                                fontSize = 13.sp,
-                                color = colors.secondaryText
-                            )
-
-                            OutlinedButton(
-                                onClick = {
-                                    showRevokeDialog = true
-                                },
-                                modifier =
-                                    Modifier.fillMaxWidth(),
-                                shape =
-                                    RoundedCornerShape(10.dp),
-                                border = BorderStroke(
-                                    1.dp,
-                                    colors.red
-                                )
-                            ) {
+                            familyViewModel.revokeLinkError?.let { error ->
                                 Text(
-                                    text = "Hủy liên kết",
+                                    text = error,
+                                    fontSize = 12.sp,
                                     color = colors.red
                                 )
                             }
-
-                            familyViewModel.revokeLinkError
-                                ?.let { error ->
-                                    Text(
-                                        text = error,
-                                        fontSize = 12.sp,
-                                        color = colors.red
-                                    )
-                                }
                         }
                     }
 
@@ -830,154 +807,188 @@ private fun FamilyMemberCard(
     members: List<FamilyMemberResponseDto>,
     colors: FamilyColors,
     enabled: Boolean,
-    onMemberSelected: (String) -> Unit
+    onMemberSelected: (String) -> Unit,
+    onRevokeClick: () -> Unit
 ) {
     var showMemberMenu by remember {
         mutableStateOf(false)
     }
 
     DashboardCard(colors = colors) {
-        Box(
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment =
-                    Alignment.CenterVertically,
-                horizontalArrangement =
-                    Arrangement.spacedBy(8.dp)
+            FamilyMemberAvatar(
+                displayName = member.memberDisplayName,
+                avatarUrl = member.memberAvatarUrl,
+                size = 50.dp,
+                backgroundColor = colors.greenLight,
+                textColor = colors.primary,
+                fontSize = 18.sp
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                FamilyMemberAvatar(
-                    displayName =
-                        member.memberDisplayName,
-                    avatarUrl =
-                        member.memberAvatarUrl,
-                    size = 46.dp,
-                    backgroundColor =
-                        colors.greenLight,
-                    textColor = colors.primary,
-                    fontSize = 17.sp
+                Text(
+                    text = resolveMemberDisplayName(member),
+                    fontSize = 18.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement =
-                        Arrangement.spacedBy(3.dp)
-                ) {
-                    Text(
-                        text =
-                            resolveMemberDisplayName(
-                                member
-                            ),
-                        fontSize = 17.sp,
-                        lineHeight = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.text,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                Text(
+                    text = if (member.role == "caregiver") {
+                        "Người được chăm sóc"
+                    } else {
+                        "Người chăm sóc"
+                    },
+                    fontSize = 12.sp,
+                    color = colors.secondaryText
+                )
+            }
 
-                    Text(
-                        text = if (
-                            member.role == "caregiver"
-                        ) {
-                            "Người được chăm sóc"
-                        } else {
-                            "Người chăm sóc"
-                        },
-                        fontSize = 11.sp,
-                        color = colors.secondaryText
-                    )
-                }
+            Surface(
+                color = colors.greenLight,
+                shape = RoundedCornerShape(100.dp)
+            ) {
+                Text(
+                    text = "ĐÃ LIÊN KẾT",
+                    modifier = Modifier.padding(
+                        horizontal = 10.dp,
+                        vertical = 6.dp
+                    ),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.primary,
+                    maxLines = 1
+                )
+            }
 
+            Box {
                 Surface(
-                    color = colors.greenLight,
-                    shape = RoundedCornerShape(100.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.neutral,
+                    border = BorderStroke(1.dp, colors.border)
                 ) {
-                    Text(
-                        text = "ĐÃ LIÊN KẾT",
-                        modifier = Modifier.padding(
-                            horizontal = 8.dp,
-                            vertical = 5.dp
-                        ),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.primary,
-                        maxLines = 1
-                    )
-                }
-
-                if (members.size > 1) {
                     IconButton(
                         onClick = {
                             showMemberMenu = true
                         },
                         enabled = enabled,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             painter = painterResource(
                                 R.drawable.ic_chevron_down
                             ),
-                            contentDescription =
-                                "Đổi người thân",
+                            contentDescription = "Tùy chọn người thân",
                             tint = colors.primary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                 }
-            }
 
-            DropdownMenu(
-                expanded = showMemberMenu,
-                onDismissRequest = {
-                    showMemberMenu = false
-                }
-            ) {
-                Text(
-                    text = "Đổi người thân",
-                    modifier = Modifier.padding(
-                        horizontal = 12.dp,
-                        vertical = 8.dp
-                    ),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.secondaryText
-                )
+                DropdownMenu(
+                    expanded = showMemberMenu,
+                    onDismissRequest = {
+                        showMemberMenu = false
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    containerColor = colors.surface,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 10.dp,
+                    modifier = Modifier
+                        .widthIn(min = 220.dp)
+                        .background(
+                            color = colors.surface,
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                ) {
+                    Text(
+                        text = "Đổi người thân",
+                        modifier = Modifier.padding(
+                            horizontal = 14.dp,
+                            vertical = 10.dp
+                        ),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.secondaryText
+                    )
 
-                members.forEach { item ->
+                    members.forEach { item ->
+                        DropdownMenuItem(
+                            text = {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = resolveMemberDisplayName(item),
+                                        fontSize = 15.sp,
+                                        fontWeight = if (item.linkId == member.linkId) {
+                                            FontWeight.SemiBold
+                                        } else {
+                                            FontWeight.Medium
+                                        },
+                                        color = colors.text
+                                    )
+
+                                    Text(
+                                        text = if (item.role == "caregiver") {
+                                            "Người được chăm sóc"
+                                        } else {
+                                            "Người chăm sóc"
+                                        },
+                                        fontSize = 11.sp,
+                                        color = colors.secondaryText
+                                    )
+                                }
+                            },
+                            trailingIcon = {
+                                if (item.linkId == member.linkId) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_check),
+                                        contentDescription = "Đang được chọn",
+                                        tint = colors.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            },
+                            colors = MenuDefaults.itemColors(
+                                textColor = colors.text
+                            ),
+                            onClick = {
+                                showMemberMenu = false
+                                onMemberSelected(item.linkId)
+                            }
+                        )
+                    }
+
+                    HorizontalDivider(
+                        color = colors.border
+                    )
+
                     DropdownMenuItem(
                         text = {
                             Text(
-                                resolveMemberDisplayName(
-                                    item
-                                )
+                                text = "Hủy liên kết",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.red
                             )
                         },
-                        trailingIcon = {
-                            if (
-                                item.linkId ==
-                                member.linkId
-                            ) {
-                                Icon(
-                                    painter =
-                                        painterResource(
-                                            R.drawable.ic_check
-                                        ),
-                                    contentDescription =
-                                        "Đang được chọn",
-                                    tint = colors.primary,
-                                    modifier =
-                                        Modifier.size(16.dp)
-                                )
-                            }
-                        },
+                        colors = MenuDefaults.itemColors(
+                            textColor = colors.red
+                        ),
                         onClick = {
                             showMemberMenu = false
-
-                            onMemberSelected(
-                                item.linkId
-                            )
+                            onRevokeClick()
                         }
                     )
                 }

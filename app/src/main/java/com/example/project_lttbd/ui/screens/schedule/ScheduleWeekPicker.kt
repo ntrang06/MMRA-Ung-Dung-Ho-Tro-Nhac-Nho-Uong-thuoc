@@ -1,3 +1,4 @@
+
 package com.example.project_lttbd.ui.screens.schedule
 
 import androidx.compose.foundation.BorderStroke
@@ -27,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+import com.example.project_lttbd.data.model.AppearancePreferences
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -38,20 +41,32 @@ fun ScheduleWeekPicker(
     onDateSelected: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
+    val isDark = AppearancePreferences.isDarkModeEnabled
+
     val selectedDate = Calendar.getInstance().apply {
         timeInMillis = selectedDateMillis
     }
 
-    // Tìm thứ Hai của tuần đang chọn.
     val monday = Calendar.getInstance().apply {
         timeInMillis = selectedDateMillis
-        val daysFromMonday = (get(Calendar.DAY_OF_WEEK) + 5) % 7
-        add(Calendar.DAY_OF_MONTH, -daysFromMonday)
+        val daysFromMonday =
+            (get(Calendar.DAY_OF_WEEK) + 5) % 7
+
+        add(
+            Calendar.DAY_OF_MONTH,
+            -daysFromMonday
+        )
     }
 
     val weekdayNames = listOf(
-        "Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư",
-        "Thứ Năm", "Thứ Sáu", "Thứ Bảy"
+        "Chủ Nhật",
+        "Thứ Hai",
+        "Thứ Ba",
+        "Thứ Tư",
+        "Thứ Năm",
+        "Thứ Sáu",
+        "Thứ Bảy"
     )
 
     val weekday = weekdayNames[
@@ -63,21 +78,37 @@ fun ScheduleWeekPicker(
         Locale.forLanguageTag("vi-VN")
     ).format(selectedDate.time)
 
-    val isToday = sameScheduleDay(selectedDateMillis, todayMillis)
+    val isToday = sameScheduleDay(
+        selectedDateMillis,
+        todayMillis
+    )
+
+    val selectedBackground = if (isDark) {
+        Color(0xFF345A4D)
+    } else {
+        Color(0xFF126B62)
+    }
+
+    val selectedText = Color.White
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFD7E2DF))
+        color = colors.surface,
+        border = BorderStroke(
+            1.dp,
+            colors.outlineVariant
+        )
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement =
+                Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement =
+                    Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 WeekArrow(
@@ -85,44 +116,60 @@ fun ScheduleWeekPicker(
                     symbol = "‹",
                     onClick = {
                         onDateSelected(
-                            shiftScheduleDate(selectedDateMillis, -7)
+                            shiftScheduleDate(
+                                selectedDateMillis,
+                                -7
+                            )
                         )
                     }
                 )
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    horizontalAlignment =
+                        Alignment.CenterHorizontally
                 ) {
                     Text(
                         text = "$weekday, $dateText",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 17.sp,
-                            lineHeight = 22.sp,
-                            letterSpacing = 0.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = Color(0xFF102A2A),
+                        style = MaterialTheme
+                            .typography
+                            .titleMedium
+                            .copy(
+                                fontSize = 17.sp,
+                                lineHeight = 22.sp,
+                                letterSpacing = 0.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                        color = colors.onSurface,
                         textAlign = TextAlign.Center
                     )
 
                     Surface(
-                        onClick = { onDateSelected(todayMillis) },
+                        onClick = {
+                            onDateSelected(todayMillis)
+                        },
                         color = Color.Transparent
                     ) {
                         Text(
-                            text = if (isToday) "Hôm nay" else "Về hôm nay",
+                            text = if (isToday) {
+                                "Hôm nay"
+                            } else {
+                                "Về hôm nay"
+                            },
                             modifier = Modifier.padding(
                                 horizontal = 4.dp,
                                 vertical = 2.dp
                             ),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp,
-                                letterSpacing = 0.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = Color(0xFF126B62)
+                            style = MaterialTheme
+                                .typography
+                                .labelMedium
+                                .copy(
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    letterSpacing = 0.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                            color = colors.primary
                         )
                     }
                 }
@@ -132,7 +179,10 @@ fun ScheduleWeekPicker(
                     symbol = "›",
                     onClick = {
                         onDateSelected(
-                            shiftScheduleDate(selectedDateMillis, 7)
+                            shiftScheduleDate(
+                                selectedDateMillis,
+                                7
+                            )
                         )
                     }
                 )
@@ -142,10 +192,17 @@ fun ScheduleWeekPicker(
                 modifier = Modifier
                     .fillMaxWidth()
                     .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement =
+                    Arrangement.spacedBy(4.dp)
             ) {
                 val dayLabels = listOf(
-                    "T2", "T3", "T4", "T5", "T6", "T7", "CN"
+                    "T2",
+                    "T3",
+                    "T4",
+                    "T5",
+                    "T6",
+                    "T7",
+                    "CN"
                 )
 
                 repeat(7) { index ->
@@ -166,11 +223,15 @@ fun ScheduleWeekPicker(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(
+                                RoundedCornerShape(12.dp)
+                            )
                             .selectable(
                                 selected = selected,
                                 role = Role.RadioButton,
-                                onClick = { onDateSelected(dayMillis) }
+                                onClick = {
+                                    onDateSelected(dayMillis)
+                                }
                             )
                             .semantics {
                                 contentDescription =
@@ -181,7 +242,7 @@ fun ScheduleWeekPicker(
                             },
                         shape = RoundedCornerShape(12.dp),
                         color = if (selected) {
-                            Color(0xFF126B62)
+                            selectedBackground
                         } else {
                             Color.Transparent
                         }
@@ -190,42 +251,53 @@ fun ScheduleWeekPicker(
                             modifier = Modifier
                                 .heightIn(min = 58.dp)
                                 .padding(vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(
-                                3.dp,
-                                Alignment.CenterVertically
-                            )
+                            horizontalAlignment =
+                                Alignment.CenterHorizontally,
+                            verticalArrangement =
+                                Arrangement.spacedBy(
+                                    3.dp,
+                                    Alignment.CenterVertically
+                                )
                         ) {
                             Text(
                                 text = dayLabels[index],
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontSize = 11.sp,
-                                    lineHeight = 14.sp,
-                                    letterSpacing = 0.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
+                                style = MaterialTheme
+                                    .typography
+                                    .labelMedium
+                                    .copy(
+                                        fontSize = 11.sp,
+                                        lineHeight = 14.sp,
+                                        letterSpacing = 0.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
                                 color = if (selected) {
-                                    Color.White
+                                    selectedText
                                 } else {
-                                    Color(0xFF526565)
-                                }
+                                    colors.onSurfaceVariant
+                                },
+                                maxLines = 1
                             )
 
                             Text(
-                                text = day.get(Calendar.DAY_OF_MONTH)
+                                text = day
+                                    .get(Calendar.DAY_OF_MONTH)
                                     .toString()
                                     .padStart(2, '0'),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 17.sp,
-                                    lineHeight = 21.sp,
-                                    letterSpacing = 0.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
+                                style = MaterialTheme
+                                    .typography
+                                    .titleMedium
+                                    .copy(
+                                        fontSize = 17.sp,
+                                        lineHeight = 21.sp,
+                                        letterSpacing = 0.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
                                 color = if (selected) {
-                                    Color.White
+                                    selectedText
                                 } else {
-                                    Color(0xFF102A2A)
-                                }
+                                    colors.onSurface
+                                },
+                                maxLines = 1
                             )
                         }
                     }
@@ -241,13 +313,17 @@ private fun WeekArrow(
     symbol: String,
     onClick: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+
     Surface(
         onClick = onClick,
         modifier = Modifier
             .size(44.dp)
-            .semantics { contentDescription = label },
+            .semantics {
+                contentDescription = label
+            },
         shape = RoundedCornerShape(12.dp),
-        color = Color(0xFFEEF5F3)
+        color = colors.surfaceVariant
     ) {
         Box(
             contentAlignment = Alignment.Center
@@ -256,7 +332,7 @@ private fun WeekArrow(
                 text = symbol,
                 fontSize = 28.sp,
                 lineHeight = 32.sp,
-                color = Color(0xFF126B62)
+                color = colors.primary
             )
         }
     }
@@ -268,7 +344,10 @@ internal fun shiftScheduleDate(
 ): Long {
     return Calendar.getInstance().apply {
         timeInMillis = dateMillis
-        add(Calendar.DAY_OF_MONTH, days)
+        add(
+            Calendar.DAY_OF_MONTH,
+            days
+        )
     }.timeInMillis
 }
 
@@ -284,7 +363,10 @@ private fun sameScheduleDay(
         timeInMillis = secondMillis
     }
 
-    return first.get(Calendar.ERA) == second.get(Calendar.ERA) &&
-            first.get(Calendar.YEAR) == second.get(Calendar.YEAR) &&
-            first.get(Calendar.DAY_OF_YEAR) == second.get(Calendar.DAY_OF_YEAR)
+    return first.get(Calendar.ERA) ==
+            second.get(Calendar.ERA) &&
+            first.get(Calendar.YEAR) ==
+            second.get(Calendar.YEAR) &&
+            first.get(Calendar.DAY_OF_YEAR) ==
+            second.get(Calendar.DAY_OF_YEAR)
 }
