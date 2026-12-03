@@ -307,7 +307,7 @@ private fun ScheduleListContent(
         },
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFFF7FAF9))
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(
             modifier = Modifier

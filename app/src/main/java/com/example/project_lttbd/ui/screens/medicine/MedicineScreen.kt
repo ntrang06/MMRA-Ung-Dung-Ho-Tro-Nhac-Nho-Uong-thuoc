@@ -341,7 +341,22 @@ private fun AddMedicineButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.colorScheme
+    val isDark =
+        AppearancePreferences.isDarkModeEnabled
+
+    // Nút tối đồng bộ với nền thẻ,
+    // không sử dụng màu bạc hà quá sáng.
+    val buttonBackground = if (isDark) {
+        Color(0xFF345A4D)
+    } else {
+        Color(0xFF126B62)
+    }
+
+    val buttonTextColor = if (isDark) {
+        Color(0xFFE7F3EE)
+    } else {
+        Color.White
+    }
 
     Button(
         onClick = onClick,
@@ -350,8 +365,8 @@ private fun AddMedicineButton(
             .heightIn(min = 54.dp),
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = colors.primary,
-            contentColor = colors.onPrimary
+            containerColor = buttonBackground,
+            contentColor = buttonTextColor
         ),
         contentPadding = PaddingValues(
             horizontal = 14.dp,
@@ -369,7 +384,7 @@ private fun AddMedicineButton(
                 val strokeWidth = 1.8.dp.toPx()
 
                 drawLine(
-                    color = colors.onPrimary,
+                    color = buttonTextColor,
                     start = Offset(
                         size.width * 0.2f,
                         size.height * 0.5f
@@ -383,7 +398,7 @@ private fun AddMedicineButton(
                 )
 
                 drawLine(
-                    color = colors.onPrimary,
+                    color = buttonTextColor,
                     start = Offset(
                         size.width * 0.5f,
                         size.height * 0.2f
@@ -407,7 +422,8 @@ private fun AddMedicineButton(
                         lineHeight = 19.5.sp,
                         letterSpacing = 0.sp,
                         fontWeight = FontWeight.Bold
-                    )
+                    ),
+                color = buttonTextColor
             )
         }
     }
@@ -417,25 +433,27 @@ private fun AddMedicineButton(
 internal fun MedicineNotice(
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.colorScheme
-    val isDark = AppearancePreferences.isDarkModeEnabled
+    val isDark =
+        AppearancePreferences.isDarkModeEnabled
 
+    // Nền cảnh báo dịu, không quá chói
+    // so với các thẻ màu xanh than.
     val noticeBackground = if (isDark) {
-        Color(0xFF4B3E28)
+        Color(0xFF3C4334)
     } else {
         Color(0xFFFFF1D6)
     }
 
     val noticeText = if (isDark) {
-        Color(0xFFFFDFA8)
+        Color(0xFFE9DDB9)
     } else {
         Color(0xFF526565)
     }
 
     val noticeIconColor = if (isDark) {
-        Color(0xFFFFDFA8)
+        Color(0xFFF0CD8E)
     } else {
-        colors.primary
+        Color(0xFF126B62)
     }
 
     Surface(
