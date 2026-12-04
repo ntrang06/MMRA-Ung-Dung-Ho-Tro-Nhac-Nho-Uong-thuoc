@@ -367,6 +367,20 @@ class FamilyRepository(
             )
 
             throw error
+        } finally {
+            if (
+                isWrite &&
+                operation in setOf(
+                    "POST /api/v1/family/invitations/accept",
+                    "PUT /api/v1/family/members/{linkId}/permissions",
+                    "DELETE /api/v1/family/members/{linkId}"
+                )
+            ) {
+                SessionDataCache.invalidate(
+                    ownerUid = uid,
+                    screen = "family"
+                )
+            }
         }
     }
 

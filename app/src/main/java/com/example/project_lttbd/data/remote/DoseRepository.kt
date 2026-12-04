@@ -178,6 +178,12 @@ class DoseRepository(
 
             ensureSameUser(uid, response)
 
+            if (isWrite) {
+                SessionDataCache.invalidateMedicationData(
+                    ownerUid = uid
+                )
+            }
+
             if (!response.isSuccessful) {
                 Log.e(
                     DOSE_REPOSITORY_LOG_TAG,
@@ -200,6 +206,12 @@ class DoseRepository(
         } catch (error: IOException) {
             ensureSameUser(uid)
 
+            if (isWrite) {
+                SessionDataCache.invalidateMedicationData(
+                    ownerUid = uid
+                )
+            }
+
             Log.e(
                 DOSE_REPOSITORY_LOG_TAG,
                 "$operation: ${error.javaClass.simpleName}: ${error.message}",
@@ -217,6 +229,12 @@ class DoseRepository(
             )
         } catch (error: JsonParseException) {
             ensureSameUser(uid)
+
+            if (isWrite) {
+                SessionDataCache.invalidateMedicationData(
+                    ownerUid = uid
+                )
+            }
 
             Log.e(
                 DOSE_REPOSITORY_LOG_TAG,
@@ -243,6 +261,12 @@ class DoseRepository(
             )
 
             throw error
+        } finally {
+            if (isWrite) {
+                SessionDataCache.invalidateMedicationData(
+                    ownerUid = uid
+                )
+            }
         }
     }
 

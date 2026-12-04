@@ -119,7 +119,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import com.example.project_lttbd.ui.screens.notifications.NotificationHistoryRoute
-
+import com.example.project_lttbd.data.remote.SessionDataCache
 
 private const val MANUAL_MEDICINE_DRAFT_KEY = "manual_medicine_draft"
 private const val SCANNED_MEDICINE_DRAFT_KEY = "scanned_medicine_draft"
@@ -177,6 +177,27 @@ fun MMRANavHost(
     }
 
     UserProfileManager.init(context)
+
+    val sessionAuth = FirebaseProvider.auth
+
+    DisposableEffect(sessionAuth) {
+        var previousUid = sessionAuth.currentUser?.uid
+
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            val newUid = firebaseAuth.currentUser?.uid
+
+            if (previousUid != newUid) {
+                SessionDataCache.clearAll()
+                previousUid = newUid
+            }
+        }
+
+        sessionAuth.addAuthStateListener(listener)
+
+        onDispose {
+            sessionAuth.removeAuthStateListener(listener)
+        }
+    }
 
     val currentUser = AuthRepository.currentUser
     val isSetupCompleted = UserProfileManager.isSetupCompleted(context)

@@ -211,6 +211,12 @@ class ScheduleRepository(
             )
 
             throw error
+        } finally {
+            if (isWrite) {
+                SessionDataCache.invalidateMedicationData(
+                    ownerUid = uid
+                )
+            }
         }
     }
 

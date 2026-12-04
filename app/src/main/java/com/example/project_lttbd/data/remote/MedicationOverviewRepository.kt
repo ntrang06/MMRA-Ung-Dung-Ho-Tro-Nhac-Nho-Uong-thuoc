@@ -191,6 +191,12 @@ class MedicationOverviewRepository(
         } catch (_: JsonParseException) {
             ensureOwner()
             throw invalidResponse(isWrite)
+        } finally {
+            if (isWrite) {
+                SessionDataCache.invalidateMedicationData(
+                    ownerUid = uid
+                )
+            }
         }
     }
 

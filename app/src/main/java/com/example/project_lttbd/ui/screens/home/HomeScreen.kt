@@ -39,6 +39,7 @@ import com.example.project_lttbd.data.remote.DoseException
 import com.example.project_lttbd.data.remote.FirebaseProvider
 import com.example.project_lttbd.data.remote.HomeResponseDto
 import com.example.project_lttbd.data.remote.MedicationOverviewRepository
+import com.example.project_lttbd.data.remote.SessionDataCache
 import com.example.project_lttbd.data.remote.dto.DoseResponseDto
 import com.example.project_lttbd.data.remote.dto.DoseStatusDto
 import com.example.project_lttbd.notifications.storage.LocalNotificationStore
@@ -103,6 +104,19 @@ fun HomeScreen(
         mutableStateOf(0)
     }
 
+    val cacheChange by SessionDataCache.changes.collectAsState()
+
+    val cacheVersion = remember(ownerUid, cacheChange) {
+        if (!preview && ownerUid != null) {
+            SessionDataCache.version(
+                ownerUid = ownerUid,
+                screen = "home"
+            )
+        } else {
+            0L
+        }
+    }
+
     val zone = remember {
         TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
     }
@@ -115,9 +129,22 @@ fun HomeScreen(
     }.format(Date(now))
 
     var loaded by remember(ownerUid, dateKey) {
+        val cachedHome = if (!preview && ownerUid != null) {
+            SessionDataCache.get<HomeResponseDto>(
+                ownerUid = ownerUid,
+                screen = "home",
+                dataKey = dateKey
+            )
+        } else {
+            null
+        }
+
         mutableStateOf(
             HomeLoad(
-                loading = preview || ownerUid != null
+                loading = cachedHome == null &&
+                        (preview || ownerUid != null),
+                hasLoaded = cachedHome != null,
+                home = cachedHome
             )
         )
     }
@@ -136,24 +163,9 @@ fun HomeScreen(
     }
 
     DisposableEffect(lifecycleOwner, ownerUid, preview) {
-        var paused = false
-
         val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> {
-                    paused = true
-                }
-
-                Lifecycle.Event.ON_RESUME -> {
-                    now = System.currentTimeMillis()
-
-                    if (paused) {
-                        paused = false
-                        revision++
-                    }
-                }
-
-                else -> Unit
+            if (event == Lifecycle.Event.ON_RESUME) {
+                now = System.currentTimeMillis()
             }
         }
 
@@ -168,13 +180,43 @@ fun HomeScreen(
         }
     }
 
-    LaunchedEffect(ownerUid, dateKey, revision) {
+    LaunchedEffect(ownerUid, dateKey, revision, cacheVersion) {
         if (
             preview ||
             ownerUid == null ||
             repository == null
         ) {
             return@LaunchedEffect
+        }
+
+        ensureHomeOwner(ownerUid)
+
+        val requestVersion = SessionDataCache.version(
+            ownerUid = ownerUid,
+            screen = "home"
+        )
+
+        if (requestVersion != cacheVersion) {
+            return@LaunchedEffect
+        }
+
+        run {
+            val cachedHome =
+                SessionDataCache.get<HomeResponseDto>(
+                    ownerUid = ownerUid,
+                    screen = "home",
+                    dataKey = dateKey
+                )
+
+            if (cachedHome != null) {
+                loaded = HomeLoad(
+                    loading = false,
+                    hasLoaded = true,
+                    home = cachedHome
+                )
+
+                return@LaunchedEffect
+            }
         }
 
         loaded = loaded.copy(
@@ -189,6 +231,23 @@ fun HomeScreen(
 
             currentCoroutineContext().ensureActive()
             ensureHomeOwner(ownerUid)
+
+            if (
+                requestVersion != SessionDataCache.version(
+                    ownerUid = ownerUid,
+                    screen = "home"
+                )
+            ) {
+                return@LaunchedEffect
+            }
+
+            SessionDataCache.put(
+                ownerUid = ownerUid,
+                screen = "home",
+                dataKey = dateKey,
+                data = result,
+                expectedVersion = requestVersion
+            )
 
             val dayDoses = result.doses.filter {
                 it.localDate == dateKey
@@ -218,6 +277,15 @@ fun HomeScreen(
         } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
             ensureHomeOwner(ownerUid)
+
+            if (
+                requestVersion != SessionDataCache.version(
+                    ownerUid = ownerUid,
+                    screen = "home"
+                )
+            ) {
+                return@LaunchedEffect
+            }
 
             loaded = loaded.copy(
                 loading = false,
@@ -289,6 +357,12 @@ fun HomeScreen(
                 loading = true,
                 error = null
             )
+
+            SessionDataCache.invalidate(
+                ownerUid = ownerUid,
+                screen = "home"
+            )
+
             revision++
         }
     }

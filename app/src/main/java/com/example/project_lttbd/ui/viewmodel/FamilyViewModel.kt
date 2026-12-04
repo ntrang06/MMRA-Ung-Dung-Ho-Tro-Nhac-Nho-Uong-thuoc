@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.project_lttbd.data.remote.FamilyException
 import com.example.project_lttbd.data.remote.FamilyRepository
+import com.example.project_lttbd.data.remote.FirebaseProvider
+import com.example.project_lttbd.data.remote.SessionDataCache
 import com.example.project_lttbd.data.remote.dto.ScheduleResponseDto
 import com.example.project_lttbd.data.remote.dto.family.CaregiverReminderResponseDto
 import com.example.project_lttbd.data.remote.dto.family.FamilyAlertDto
@@ -16,6 +18,10 @@ import com.example.project_lttbd.data.remote.dto.family.InvitationResponseDto
 import com.example.project_lttbd.data.remote.dto.family.SharedDoseDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 class FamilyViewModel(
     private val repository: FamilyRepository = FamilyRepository()
@@ -107,34 +113,171 @@ class FamilyViewModel(
     private var scheduleRequestVersion = 0L
 
     private var doseRequestVersion = 0L
+    private var membersRequestJob: Job? = null
+    private var membersRequestVersion = 0L
+    private var membersOwnerUid: String? = null
+    private var observedFamilyVersion: Long? = null
 
-    init {
-        loadMembers()
+    private fun clearSharedData() {
+        scheduleRequestVersion++
+        doseRequestVersion++
+
+        sharedSchedules = emptyList()
+        sharedDoses = emptyList()
+
+        activeScheduleLinkId = null
+        activeDoseLinkId = null
+        activeDoseDate = null
+
+        isLoadingSchedules = false
+        isLoadingDoses = false
+        sharedDataError = null
+
+        remindedDoseIds = emptySet()
     }
 
-    fun loadMembers() {
-        if (isLoadingMembers) return
+    init {
+        loadMembers(forceRefresh = false)
+
+        viewModelScope.launch {
+            SessionDataCache.changes.collect {
+                val uid = FirebaseProvider.auth.currentUser?.uid
+                    ?: return@collect
+
+                if (membersOwnerUid != uid) {
+                    return@collect
+                }
+
+                val currentVersion = SessionDataCache.version(
+                    ownerUid = uid,
+                    screen = "family"
+                )
+
+                if (observedFamilyVersion != currentVersion) {
+                    loadMembers(forceRefresh = false)
+                }
+            }
+        }
+    }
+
+    fun loadMembers(forceRefresh: Boolean = true) {
+        val ownerUid = FirebaseProvider.auth.currentUser?.uid
+
+        if (membersOwnerUid != ownerUid || ownerUid == null) {
+            membersRequestVersion++
+
+            membersRequestJob?.cancel()
+            membersRequestJob = null
+
+            membersOwnerUid = ownerUid
+            observedFamilyVersion = null
+
+            members = emptyList()
+            membersError = null
+            isLoadingMembers = false
+
+            clearSharedData()
+        }
+
+        if (ownerUid == null) return
+
+        val cacheVersion = SessionDataCache.version(
+            ownerUid = ownerUid,
+            screen = "family"
+        )
+
+        if (
+            isLoadingMembers &&
+            observedFamilyVersion == cacheVersion
+        ) {
+            return
+        }
+
+        if (observedFamilyVersion != cacheVersion) {
+            clearSharedData()
+        }
+
+        observedFamilyVersion = cacheVersion
+
+        val requestVersion = ++membersRequestVersion
+
+        membersRequestJob?.cancel()
+        membersRequestJob = null
+
+        if (!forceRefresh) {
+            val cachedMembers =
+                SessionDataCache.get<List<FamilyMemberResponseDto>>(
+                    ownerUid = ownerUid,
+                    screen = "family",
+                    dataKey = "members"
+                )
+
+            if (cachedMembers != null) {
+                members = cachedMembers
+                membersError = null
+                isLoadingMembers = false
+                return
+            }
+        }
 
         isLoadingMembers = true
         membersError = null
 
-        viewModelScope.launch {
+        fun isCurrentRequest(): Boolean {
+            return FirebaseProvider.auth.currentUser?.uid == ownerUid &&
+                    membersOwnerUid == ownerUid &&
+                    requestVersion == membersRequestVersion &&
+                    cacheVersion == SessionDataCache.version(
+                ownerUid = ownerUid,
+                screen = "family"
+            )
+        }
+
+        membersRequestJob = viewModelScope.launch {
             try {
-                members =
-                    repository.listMembers()
+                val result = repository.listMembers()
+
+                currentCoroutineContext().ensureActive()
+
+                if (!isCurrentRequest()) {
+                    return@launch
+                }
+
+                SessionDataCache.put(
+                    ownerUid = ownerUid,
+                    screen = "family",
+                    dataKey = "members",
+                    data = result,
+                    expectedVersion = cacheVersion
+                )
+
+                if (members != result) {
+                    clearSharedData()
+                }
+
+                members = result
 
             } catch (cancelled: CancellationException) {
                 throw cancelled
 
             } catch (error: FamilyException) {
-                membersError = error.message
+                if (isCurrentRequest()) {
+                    clearSharedData()
+                    membersError = error.message
+                }
 
             } catch (error: Exception) {
-                membersError =
-                    "Không thể tải danh sách người thân. Vui lòng thử lại."
+                if (isCurrentRequest()) {
+                    clearSharedData()
+
+                    membersError =
+                        "Không thể tải danh sách người thân. Vui lòng thử lại."
+                }
 
             } finally {
-                isLoadingMembers = false
+                if (requestVersion == membersRequestVersion) {
+                    isLoadingMembers = false
+                }
             }
         }
     }
@@ -214,7 +357,7 @@ class FamilyViewModel(
 
                 acceptedLinkId = result.linkId
 
-                loadMembers()
+                loadMembers(forceRefresh = false)
 
                 onSuccess?.invoke(
                     result.linkId
@@ -291,7 +434,7 @@ class FamilyViewModel(
                     permissions
                 )
 
-                loadMembers()
+                loadMembers(forceRefresh = false)
 
                 onSuccess?.invoke()
 
@@ -324,6 +467,10 @@ class FamilyViewModel(
             try {
                 repository.revokeLink(linkId)
 
+                members = members.filterNot {
+                    it.linkId == linkId
+                }
+
                 if (
                     activeDoseLinkId == linkId
                 ) {
@@ -345,7 +492,7 @@ class FamilyViewModel(
                     isLoadingSchedules = false
                 }
 
-                loadMembers()
+                loadMembers(forceRefresh = false)
 
                 onSuccess?.invoke()
 
@@ -371,6 +518,14 @@ class FamilyViewModel(
         val targetLinkId =
             linkId.trim()
 
+        val ownerUid = FirebaseProvider.auth.currentUser?.uid
+            ?: return
+
+        val familyVersion = SessionDataCache.version(
+            ownerUid = ownerUid,
+            screen = "family"
+        )
+
         val requestVersion =
             ++scheduleRequestVersion
 
@@ -388,8 +543,12 @@ class FamilyViewModel(
                     )
 
                 if (
-                    requestVersion ==
-                    scheduleRequestVersion
+                    requestVersion == scheduleRequestVersion &&
+                    FirebaseProvider.auth.currentUser?.uid == ownerUid &&
+                    familyVersion == SessionDataCache.version(
+                        ownerUid = ownerUid,
+                        screen = "family"
+                    )
                 ) {
                     sharedSchedules = result
                 }
@@ -434,6 +593,13 @@ class FamilyViewModel(
 
         val targetDate =
             date.trim()
+        val ownerUid = FirebaseProvider.auth.currentUser?.uid
+            ?: return
+
+        val familyVersion = SessionDataCache.version(
+            ownerUid = ownerUid,
+            screen = "family"
+        )
 
         val requestVersion =
             ++doseRequestVersion
@@ -454,12 +620,14 @@ class FamilyViewModel(
                     )
 
                 if (
-                    requestVersion ==
-                    doseRequestVersion &&
-                    activeDoseLinkId ==
-                    targetLinkId &&
-                    activeDoseDate ==
-                    targetDate
+                    requestVersion == doseRequestVersion &&
+                    activeDoseLinkId == targetLinkId &&
+                    activeDoseDate == targetDate &&
+                    FirebaseProvider.auth.currentUser?.uid == ownerUid &&
+                    familyVersion == SessionDataCache.version(
+                        ownerUid = ownerUid,
+                        screen = "family"
+                    )
                 ) {
                     sharedDoses = result
                 }

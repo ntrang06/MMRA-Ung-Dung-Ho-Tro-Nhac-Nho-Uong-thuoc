@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import com.example.project_lttbd.data.remote.FirebaseProvider
 import com.example.project_lttbd.data.remote.ScheduleException
 import com.example.project_lttbd.data.remote.ScheduleRepository
+import com.example.project_lttbd.data.remote.SessionDataCache
 import com.example.project_lttbd.data.remote.dto.ScheduleResponseDto
 import com.example.project_lttbd.data.repository.MedicineRecord
 import com.example.project_lttbd.data.repository.MedicineRepository
@@ -18,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.flow.collect
 
 class MedicineListState(
     private val repository: MedicineRepository = MedicineRepository(),
@@ -62,6 +64,8 @@ class MedicineListState(
     private var scope: CoroutineScope? = null
     private var requestJob: Job? = null
     private var requestVersion = 0
+    private var cacheObserverJob: Job? = null
+    private var observedCacheVersion: Long? = null
 
     fun start() {
         if (authListener != null) return
@@ -71,11 +75,31 @@ class MedicineListState(
         )
 
         val listener = FirebaseAuth.AuthStateListener {
-            refresh()
+            refresh(forceRefresh = false)
         }
 
         authListener = listener
         auth.addAuthStateListener(listener)
+
+        cacheObserverJob = scope?.launch {
+            SessionDataCache.changes.collect {
+                val uid = auth.currentUser?.uid
+                    ?: return@collect
+
+                if (ownerUid != uid) {
+                    return@collect
+                }
+
+                val currentVersion = SessionDataCache.version(
+                    ownerUid = uid,
+                    screen = "medicine"
+                )
+
+                if (observedCacheVersion != currentVersion) {
+                    refresh(forceRefresh = false)
+                }
+            }
+        }
     }
 
     fun stop() {
@@ -84,13 +108,17 @@ class MedicineListState(
         }
 
         authListener = null
+
+        cacheObserverJob?.cancel()
+        cacheObserverJob = null
+
         clearUserData()
 
         scope?.cancel()
         scope = null
     }
 
-    fun refresh() {
+    fun refresh(forceRefresh: Boolean = true) {
         if (authListener == null) return
 
         val user = auth.currentUser
@@ -107,16 +135,73 @@ class MedicineListState(
             ownerUid = uid
         }
 
-        if (isLoading || isSchedulesLoading) return
+        if (forceRefresh) {
+            SessionDataCache.invalidate(
+                ownerUid = uid,
+                screen = "medicine"
+            )
+        }
 
-        val version = ++requestVersion
-        requestJob?.cancel()
+        val cacheVersion = SessionDataCache.version(
+            ownerUid = uid,
+            screen = "medicine"
+        )
+
+        if (
+            (isLoading || isSchedulesLoading) &&
+            observedCacheVersion == cacheVersion
+        ) {
+            return
+        }
+
+        observedCacheVersion = cacheVersion
 
         isSignedIn = true
         ownerName = user.displayName
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?: "bạn"
+
+        if (!forceRefresh) {
+            val cachedMedicines =
+                SessionDataCache.get<List<MedicineRecord>>(
+                    ownerUid = uid,
+                    screen = "medicine",
+                    dataKey = "medicines"
+                )
+
+            val cachedSchedules =
+                SessionDataCache.get<List<ScheduleResponseDto>>(
+                    ownerUid = uid,
+                    screen = "medicine",
+                    dataKey = "schedules"
+                )
+
+            if (cachedMedicines != null) {
+                medicines = cachedMedicines
+                hasLoadedMedicines = true
+            }
+
+            if (cachedSchedules != null) {
+                schedules = cachedSchedules
+                hasLoadedSchedules = true
+            }
+
+            if (
+                cachedMedicines != null &&
+                cachedSchedules != null
+            ) {
+                isLoading = false
+                isSchedulesLoading = false
+                hasFinishedInitialLoad = true
+                errorMessage = null
+                scheduleErrorMessage = null
+
+                return
+            }
+        }
+        val version = ++requestVersion
+        requestJob?.cancel()
 
         errorMessage = null
         scheduleErrorMessage = null
@@ -129,6 +214,14 @@ class MedicineListState(
                     val result = repository.getMedicines().await()
 
                     if (isCurrentRequest(version, uid)) {
+                        SessionDataCache.put(
+                            ownerUid = uid,
+                            screen = "medicine",
+                            dataKey = "medicines",
+                            data = result,
+                            expectedVersion = cacheVersion
+                        )
+
                         medicines = result
                         hasLoadedMedicines = true
                     }
@@ -152,6 +245,14 @@ class MedicineListState(
                     val result = scheduleRepository.listSchedules()
 
                     if (isCurrentRequest(version, uid)) {
+                        SessionDataCache.put(
+                            ownerUid = uid,
+                            screen = "medicine",
+                            dataKey = "schedules",
+                            data = result,
+                            expectedVersion = cacheVersion
+                        )
+
                         schedules = result
                         hasLoadedSchedules = true
                     }
@@ -185,11 +286,18 @@ class MedicineListState(
     ): Boolean {
         return authListener != null &&
                 version == requestVersion &&
-                auth.currentUser?.uid == uid
+                auth.currentUser?.uid == uid &&
+                ownerUid == uid &&
+                observedCacheVersion ==
+                SessionDataCache.version(
+                    ownerUid = uid,
+                    screen = "medicine"
+                )
     }
 
     private fun clearUserData() {
         requestVersion++
+        observedCacheVersion = null
 
         requestJob?.cancel()
         requestJob = null
