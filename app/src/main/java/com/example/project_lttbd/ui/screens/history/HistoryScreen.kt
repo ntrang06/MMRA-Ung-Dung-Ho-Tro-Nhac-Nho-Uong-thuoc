@@ -32,13 +32,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.project_lttbd.data.model.UserProfileManager
 import com.example.project_lttbd.data.remote.DoseException
 import com.example.project_lttbd.data.remote.DoseRepository
 import com.example.project_lttbd.data.remote.FirebaseProvider
+import com.example.project_lttbd.data.remote.SessionDataCache
 import com.example.project_lttbd.data.remote.dto.DoseResponseDto
 import com.example.project_lttbd.data.remote.dto.DoseStatusDto
 import com.example.project_lttbd.notifications.sync.MedicationReminderSync
@@ -57,6 +55,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import com.example.project_lttbd.data.model.AppearancePreferences
 
 private val historyGreen = Color(0xFF126B62)
 private val historyMuted = Color(0xFF526565)
@@ -185,7 +184,6 @@ fun HistoryScreen(
     val context = LocalContext.current
     val preview = LocalInspectionMode.current
     val ownerUid = if (preview) "preview" else rememberScheduleOwnerUid()
-    val lifecycleOwner = LocalLifecycleOwner.current
     val now = rememberUiNow()
     val today = historyDateKey(now)
 
@@ -221,14 +219,39 @@ fun HistoryScreen(
     var noteDraft by remember(ownerUid, selected) {
         mutableStateOf("")
     }
-    var revision by remember(ownerUid) {
+    var revision by remember(ownerUid, month) {
         mutableStateOf(0)
     }
+    val cacheChange by SessionDataCache.changes.collectAsState()
+
+    val cacheVersion = remember(ownerUid, cacheChange) {
+        if (!preview && ownerUid != null) {
+            SessionDataCache.version(
+                ownerUid = ownerUid,
+                screen = "history"
+            )
+        } else {
+            0L
+        }
+    }
     var loaded by remember(ownerUid, month) {
+        val cachedHistory = if (!preview && ownerUid != null) {
+            SessionDataCache.get<List<DoseResponseDto>>(
+                ownerUid = ownerUid,
+                screen = "history",
+                dataKey = month
+            )
+        } else {
+            null
+        }
+
         mutableStateOf(
             HistoryLoad(
-                loading = !preview && ownerUid != null,
-                hasLoaded = preview
+                loading = !preview &&
+                        ownerUid != null &&
+                        cachedHistory == null,
+                hasLoaded = preview || cachedHistory != null,
+                doses = cachedHistory.orEmpty()
             )
         )
     }
@@ -244,37 +267,39 @@ fun HistoryScreen(
             }
         )
     }
-
-    DisposableEffect(lifecycleOwner, ownerUid, preview) {
-        var paused = false
-
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> paused = true
-
-                Lifecycle.Event.ON_RESUME -> if (paused) {
-                    paused = false
-                    revision++
-                }
-
-                else -> Unit
-            }
-        }
-
-        if (!preview) {
-            lifecycleOwner.lifecycle.addObserver(observer)
-        }
-
-        onDispose {
-            if (!preview) {
-                lifecycleOwner.lifecycle.removeObserver(observer)
-            }
-        }
-    }
-
-    LaunchedEffect(ownerUid, month, revision) {
+    LaunchedEffect(ownerUid, month, revision, cacheVersion) {
         if (preview || ownerUid == null || repository == null) {
             return@LaunchedEffect
+        }
+
+        ensureHistoryOwner(ownerUid)
+
+        val requestVersion = SessionDataCache.version(
+            ownerUid = ownerUid,
+            screen = "history"
+        )
+
+        if (requestVersion != cacheVersion) {
+            return@LaunchedEffect
+        }
+
+        run {
+            val cachedHistory =
+                SessionDataCache.get<List<DoseResponseDto>>(
+                    ownerUid = ownerUid,
+                    screen = "history",
+                    dataKey = month
+                )
+
+            if (cachedHistory != null) {
+                loaded = HistoryLoad(
+                    loading = false,
+                    hasLoaded = true,
+                    doses = cachedHistory
+                )
+
+                return@LaunchedEffect
+            }
         }
 
         loaded = loaded.copy(
@@ -290,30 +315,58 @@ fun HistoryScreen(
             currentCoroutineContext().ensureActive()
             ensureHistoryOwner(ownerUid)
 
+            if (
+                requestVersion != SessionDataCache.version(
+                    ownerUid = ownerUid,
+                    screen = "history"
+                )
+            ) {
+                return@LaunchedEffect
+            }
+
+            val historyDoses = result
+                .filter {
+                    it.localDate.take(7) == month &&
+                            it.status != DoseStatusDto.CANCELLED
+                }
+                .distinctBy { it.doseId }
+                .sortedWith(
+                    compareBy<DoseResponseDto> {
+                        it.localDate
+                    }.thenBy {
+                        it.minuteOfDay
+                    }.thenBy {
+                        it.doseId
+                    }
+                )
+
+            SessionDataCache.put(
+                ownerUid = ownerUid,
+                screen = "history",
+                dataKey = month,
+                data = historyDoses,
+                expectedVersion = requestVersion
+            )
+
             loaded = HistoryLoad(
                 loading = false,
                 hasLoaded = true,
-                doses = result
-                    .filter {
-                        it.localDate.take(7) == month &&
-                                it.status != DoseStatusDto.CANCELLED
-                    }
-                    .distinctBy { it.doseId }
-                    .sortedWith(
-                        compareBy<DoseResponseDto> {
-                            it.localDate
-                        }.thenBy {
-                            it.minuteOfDay
-                        }.thenBy {
-                            it.doseId
-                        }
-                    )
+                doses = historyDoses
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
             ensureHistoryOwner(ownerUid)
+
+            if (
+                requestVersion != SessionDataCache.version(
+                    ownerUid = ownerUid,
+                    screen = "history"
+                )
+            ) {
+                return@LaunchedEffect
+            }
 
             loaded = loaded.copy(
                 loading = false,
@@ -329,6 +382,12 @@ fun HistoryScreen(
                 loading = true,
                 error = null
             )
+
+            SessionDataCache.invalidate(
+                ownerUid = ownerUid,
+                screen = "history"
+            )
+
             revision++
         }
     }
@@ -360,7 +419,7 @@ fun HistoryScreen(
         onRefresh = refresh,
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFFF7FAF9))
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(
             modifier = Modifier
@@ -672,12 +731,15 @@ fun HistoryScreen(
     }
 }
 
+
 @Composable
 private fun HistoryHeader(
     preview: Boolean,
     onFilterClick: () -> Unit,
     onAccountClick: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+
     val avatar = if (preview) {
         null
     } else {
@@ -685,20 +747,27 @@ private fun HistoryHeader(
     }
 
     Row(
-        verticalAlignment = Alignment.CenterVertically
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
             Text(
-                "Lịch sử dùng thuốc",
+                text = "Lịch sử dùng thuốc",
                 fontSize = 22.sp,
                 lineHeight = 27.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF102A2A)
+                color = colors.onBackground
             )
+
             Text(
-                "Theo dõi tiến độ của bạn",
-                color = historyMuted,
-                fontSize = 12.sp
+                text = "Theo dõi tiến độ của bạn",
+                color = colors.onSurfaceVariant,
+                fontSize = 12.sp,
+                lineHeight = 17.sp
             )
         }
 
@@ -711,33 +780,42 @@ private fun HistoryHeader(
                 }
         ) {
             Box(
-                Modifier
+                modifier = Modifier
                     .size(36.dp)
                     .background(
-                        Color(0xFFEEF5F3),
+                        colors.surfaceVariant,
                         CircleShape
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(Modifier.size(22.dp)) {
                     val stroke = 1.7.dp.toPx()
+                    val iconColor = colors.primary
 
                     repeat(3) { index ->
                         val y = size.height *
                                 (0.25f + index * 0.25f)
+
                         val knob = size.width *
-                                if (index == 1) 0.68f else 0.32f
+                                if (index == 1) 0.68f
+                                else 0.32f
 
                         drawLine(
-                            color = historyGreen,
-                            start = Offset(size.width * 0.12f, y),
-                            end = Offset(size.width * 0.88f, y),
+                            color = iconColor,
+                            start = Offset(
+                                size.width * 0.12f,
+                                y
+                            ),
+                            end = Offset(
+                                size.width * 0.88f,
+                                y
+                            ),
                             strokeWidth = stroke,
                             cap = StrokeCap.Round
                         )
 
                         drawLine(
-                            color = historyGreen,
+                            color = iconColor,
                             start = Offset(
                                 knob,
                                 y - size.height * 0.09f
@@ -760,7 +838,9 @@ private fun HistoryHeader(
             shape = RoundedCornerShape(12.dp)
         ) {
             Column(
-                Modifier.width(52.dp).heightIn(min = 56.dp),
+                modifier = Modifier
+                    .width(52.dp)
+                    .heightIn(min = 56.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(
                     3.dp,
@@ -768,28 +848,28 @@ private fun HistoryHeader(
                 )
             ) {
                 Surface(
-                    Modifier.size(36.dp),
+                    modifier = Modifier.size(36.dp),
                     shape = CircleShape,
-                    color = Color(0xFFD9EEEA)
+                    color = colors.primaryContainer
                 ) {
                     Box(
                         contentAlignment = Alignment.Center
                     ) {
                         if (avatar != null) {
                             Image(
-                                avatar.asImageBitmap(),
-                                contentDescription = null,
+                                bitmap = avatar.asImageBitmap(),
+                                contentDescription = "Ảnh đại diện",
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop
                             )
                         } else {
                             Text(
-                                if (preview) {
+                                text = if (preview) {
                                     "AB"
                                 } else {
                                     UserProfileManager.getInitials()
                                 },
-                                color = historyGreen,
+                                color = colors.onPrimaryContainer,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 18.sp
                             )
@@ -798,16 +878,17 @@ private fun HistoryHeader(
                 }
 
                 Text(
-                    "Tài khoản",
+                    text = "Tài khoản",
                     fontSize = 9.sp,
                     lineHeight = 11.sp,
-                    color = historyGreen,
+                    color = colors.primary,
                     fontWeight = FontWeight.SemiBold
                 )
             }
         }
     }
 }
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1027,15 +1108,20 @@ private fun HistoryLegend(
     }
 }
 
+
 @Composable
 private fun HistoryNoteCard(
     note: String,
     doses: List<DoseResponseDto>,
     onEdit: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+    val isDark = AppearancePreferences.isDarkModeEnabled
+
     val missed = doses.count {
         it.status == DoseStatusDto.MISSED
     }
+
     val skipped = doses.count {
         it.status == DoseStatusDto.SKIPPED
     }
@@ -1044,9 +1130,26 @@ private fun HistoryNoteCard(
         missed > 0 && skipped > 0 ->
             "$missed liều bỏ lỡ • $skipped liều bỏ qua"
 
-        missed > 0 -> "$missed liều bị bỏ lỡ"
-        skipped > 0 -> "$skipped liều đã bỏ qua"
-        else -> "Ghi chú trong ngày"
+        missed > 0 ->
+            "$missed liều bị bỏ lỡ"
+
+        skipped > 0 ->
+            "$skipped liều đã bỏ qua"
+
+        else ->
+            "Ghi chú trong ngày"
+    }
+
+    val iconBackground = if (isDark) {
+        Color(0xFF51432B)
+    } else {
+        Color(0xFFFFF1D6)
+    }
+
+    val iconColor = if (isDark) {
+        Color(0xFFFFD18A)
+    } else {
+        Color(0xFFAA5B00)
     }
 
     Column(
@@ -1056,36 +1159,42 @@ private fun HistoryNoteCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "Vì sao có liều bị lỡ?",
-                Modifier.weight(1f),
+                text = "Vì sao có liều bị lỡ?",
+                modifier = Modifier.weight(1f),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF102A2A)
+                color = colors.onBackground
             )
+
             TextButton(onClick = onEdit) {
                 Text(
-                    "Chỉnh sửa",
+                    text = "Chỉnh sửa",
                     fontSize = 12.sp,
-                    color = historyGreen
+                    color = colors.primary
                 )
             }
         }
 
         Surface(
             onClick = onEdit,
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
-            color = Color.White,
-            border = BorderStroke(1.dp, Color(0xFFD7E2DF))
+            color = colors.surface,
+            border = BorderStroke(
+                1.dp,
+                colors.outlineVariant
+            )
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(12.dp),
+                horizontalArrangement =
+                    Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    Modifier.size(36.dp),
+                    modifier = Modifier.size(36.dp),
                     shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFFFFF1D6)
+                    color = iconBackground
                 ) {
                     Box(
                         contentAlignment = Alignment.Center
@@ -1096,6 +1205,7 @@ private fun HistoryNoteCard(
                                     size.width * 0.65f,
                                     size.height * 0.18f
                                 )
+
                                 cubicTo(
                                     size.width * 0.29f,
                                     size.height * 0.13f,
@@ -1104,6 +1214,7 @@ private fun HistoryNoteCard(
                                     size.width * 0.34f,
                                     size.height * 0.76f
                                 )
+
                                 cubicTo(
                                     size.width * 0.5f,
                                     size.height * 0.98f,
@@ -1112,6 +1223,7 @@ private fun HistoryNoteCard(
                                     size.width * 0.89f,
                                     size.height * 0.55f
                                 )
+
                                 cubicTo(
                                     size.width * 0.7f,
                                     size.height * 0.72f,
@@ -1120,35 +1232,40 @@ private fun HistoryNoteCard(
                                     size.width * 0.65f,
                                     size.height * 0.18f
                                 )
+
                                 close()
                             }
 
                             drawPath(
-                                moon,
-                                Color(0xFFAA5B00),
-                                style = Stroke(1.5.dp.toPx())
+                                path = moon,
+                                color = iconColor,
+                                style = Stroke(
+                                    width = 1.5.dp.toPx()
+                                )
                             )
                         }
                     }
                 }
 
                 Column(
-                    Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement =
+                        Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
-                        title,
+                        text = title,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF102A2A)
+                        color = colors.onSurface
                     )
+
                     Text(
-                        note.ifBlank {
+                        text = note.ifBlank {
                             "Chạm Chỉnh sửa để thêm ghi chú cho ngày này."
                         },
                         fontSize = 11.sp,
                         lineHeight = 16.sp,
-                        color = historyMuted,
+                        color = colors.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1210,45 +1327,92 @@ private data class HistoryCardColors(
     val symbol: String
 )
 
+
 private fun historyCardColors(
     dose: DoseResponseDto,
     status: HistoryStatus
-): HistoryCardColors = when {
-    dose.status == DoseStatusDto.TAKEN -> HistoryCardColors(
-        background = Color(0xFFEAF6EE),
-        border = Color(0xFFAACDB7),
-        accent = Color(0xFF287A4D),
-        timeBackground = Color(0xFFD6EBDE),
-        symbol = "✓"
-    )
+): HistoryCardColors {
+    val isDark = AppearancePreferences.isDarkModeEnabled
 
-    dose.status == DoseStatusDto.MISSED ||
-            dose.status == DoseStatusDto.SKIPPED ->
-        HistoryCardColors(
-            background = Color(0xFFFFF0ED),
-            border = Color(0xFFE3B8B1),
-            accent = Color(0xFFBA3028),
-            timeBackground = Color(0xFFF8DBD6),
-            symbol = "×"
-        )
+    if (isDark) {
+        return when {
+            dose.status == DoseStatusDto.TAKEN ->
+                HistoryCardColors(
+                    background = Color(0xFF253B30),
+                    border = Color(0xFF456D56),
+                    accent = Color(0xFF91D8AC),
+                    timeBackground = Color(0xFF305441),
+                    symbol = "✓"
+                )
 
-    status == HistoryStatus.UNCONFIRMED ||
-            status == HistoryStatus.SNOOZED ->
-        HistoryCardColors(
-            background = Color(0xFFFFF7E2),
-            border = Color(0xFFE6C981),
-            accent = Color(0xFF936000),
-            timeBackground = Color(0xFFFFE8B2),
+            dose.status == DoseStatusDto.MISSED ||
+                    dose.status == DoseStatusDto.SKIPPED ->
+                HistoryCardColors(
+                    background = Color(0xFF3C302D),
+                    border = Color(0xFF815B53),
+                    accent = Color(0xFFFFB4AB),
+                    timeBackground = Color(0xFF583630),
+                    symbol = "×"
+                )
+
+            status == HistoryStatus.UNCONFIRMED ||
+                    status == HistoryStatus.SNOOZED ->
+                HistoryCardColors(
+                    background = Color(0xFF39372B),
+                    border = Color(0xFF756548),
+                    accent = Color(0xFFFFD18A),
+                    timeBackground = Color(0xFF51432B),
+                    symbol = "◷"
+                )
+
+            else -> HistoryCardColors(
+                background = Color(0xFF25372F),
+                border = Color(0xFF42594C),
+                accent = Color(0xFFB8CEC3),
+                timeBackground = Color(0xFF30463B),
+                symbol = "◷"
+            )
+        }
+    }
+
+    return when {
+        dose.status == DoseStatusDto.TAKEN ->
+            HistoryCardColors(
+                background = Color(0xFFEAF6EE),
+                border = Color(0xFFAACDB7),
+                accent = Color(0xFF287A4D),
+                timeBackground = Color(0xFFD6EBDE),
+                symbol = "✓"
+            )
+
+        dose.status == DoseStatusDto.MISSED ||
+                dose.status == DoseStatusDto.SKIPPED ->
+            HistoryCardColors(
+                background = Color(0xFFFFF0ED),
+                border = Color(0xFFE3B8B1),
+                accent = Color(0xFFBA3028),
+                timeBackground = Color(0xFFF8DBD6),
+                symbol = "×"
+            )
+
+        status == HistoryStatus.UNCONFIRMED ||
+                status == HistoryStatus.SNOOZED ->
+            HistoryCardColors(
+                background = Color(0xFFFFF7E2),
+                border = Color(0xFFE6C981),
+                accent = Color(0xFF936000),
+                timeBackground = Color(0xFFFFE8B2),
+                symbol = "◷"
+            )
+
+        else -> HistoryCardColors(
+            background = Color.White,
+            border = Color(0xFFD7E2DF),
+            accent = Color(0xFF526565),
+            timeBackground = Color(0xFFEEF4F2),
             symbol = "◷"
         )
-
-    else -> HistoryCardColors(
-        background = Color.White,
-        border = Color(0xFFD7E2DF),
-        accent = historyMuted,
-        timeBackground = Color(0xFFEEF4F2),
-        symbol = "◷"
-    )
+    }
 }
 
 @Composable

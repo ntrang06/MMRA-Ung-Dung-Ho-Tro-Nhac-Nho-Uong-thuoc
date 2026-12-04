@@ -43,6 +43,7 @@ import com.example.project_lttbd.data.model.UserProfileManager
 import com.example.project_lttbd.data.remote.DoseException
 import com.example.project_lttbd.data.remote.DoseRepository
 import com.example.project_lttbd.data.remote.FirebaseProvider
+import com.example.project_lttbd.data.remote.SessionDataCache
 import com.example.project_lttbd.data.remote.dto.DoseActionDto
 import com.example.project_lttbd.data.remote.dto.DoseResponseDto
 import com.example.project_lttbd.data.remote.dto.DoseStatusDto
@@ -145,28 +146,91 @@ private fun DailyScheduleContent(
         DoseRepository()
     }
 
-    var revision by remember {
+    var revision by remember(ownerUid, dateKey) {
         mutableStateOf(0)
+    }
+    val cacheChange by SessionDataCache.changes.collectAsState()
+
+    val cacheVersion = remember(ownerUid, cacheChange) {
+        if (ownerUid != null) {
+            SessionDataCache.version(
+                ownerUid = ownerUid,
+                screen = "schedule"
+            )
+        } else {
+            0L
+        }
     }
 
     var loaded by remember(ownerUid, dateKey) {
-        mutableStateOf(DailyDoseLoad())
+        val cachedDoses = ownerUid?.let { uid ->
+            SessionDataCache.get<List<DoseResponseDto>>(
+                ownerUid = uid,
+                screen = "schedule",
+                dataKey = dateKey
+            )
+        }
+
+        mutableStateOf(
+            DailyDoseLoad(
+                loading = ownerUid != null && cachedDoses == null,
+                hasLoaded = cachedDoses != null,
+                doses = cachedDoses.orEmpty()
+            )
+        )
     }
 
     var selectedDoseId by rememberSaveable(ownerUid, dateKey) {
         mutableStateOf<String?>(null)
     }
 
-    LaunchedEffect(ownerUid, dateKey, revision) {
-        loaded = loaded.copy(
-            loading = true,
-            error = null
-        )
-
+    LaunchedEffect(ownerUid, dateKey, revision, cacheVersion, selectedDoseId) {
         if (ownerUid == null) {
             loaded = DailyDoseLoad(loading = false)
             return@LaunchedEffect
         }
+
+        ensureDailyDoseOwner(ownerUid)
+
+        if (
+            selectedDoseId != null &&
+            loaded.doses.any { it.doseId == selectedDoseId }
+        ) {
+            return@LaunchedEffect
+        }
+
+        val requestVersion = SessionDataCache.version(
+            ownerUid = ownerUid,
+            screen = "schedule"
+        )
+
+        if (requestVersion != cacheVersion) {
+            return@LaunchedEffect
+        }
+
+        run {
+            val cachedDoses =
+                SessionDataCache.get<List<DoseResponseDto>>(
+                    ownerUid = ownerUid,
+                    screen = "schedule",
+                    dataKey = dateKey
+                )
+
+            if (cachedDoses != null) {
+                loaded = DailyDoseLoad(
+                    loading = false,
+                    hasLoaded = true,
+                    doses = cachedDoses
+                )
+
+                return@LaunchedEffect
+            }
+        }
+
+        loaded = loaded.copy(
+            loading = true,
+            error = null
+        )
 
         try {
             ensureDailyDoseOwner(ownerUid)
@@ -176,21 +240,40 @@ private fun DailyScheduleContent(
             currentCoroutineContext().ensureActive()
             ensureDailyDoseOwner(ownerUid)
 
+            if (
+                requestVersion != SessionDataCache.version(
+                    ownerUid = ownerUid,
+                    screen = "schedule"
+                )
+            ) {
+                return@LaunchedEffect
+            }
+
+            val dailyDoses = result
+                .filter {
+                    it.localDate == dateKey &&
+                            it.status != DoseStatusDto.CANCELLED
+                }
+                .sortedWith(
+                    compareBy<DoseResponseDto> {
+                        it.minuteOfDay
+                    }.thenBy {
+                        it.doseId
+                    }
+                )
+
+            SessionDataCache.put(
+                ownerUid = ownerUid,
+                screen = "schedule",
+                dataKey = dateKey,
+                data = dailyDoses,
+                expectedVersion = requestVersion
+            )
+
             loaded = DailyDoseLoad(
                 loading = false,
                 hasLoaded = true,
-                doses = result
-                    .filter {
-                        it.localDate == dateKey &&
-                                it.status != DoseStatusDto.CANCELLED
-                    }
-                    .sortedWith(
-                        compareBy<DoseResponseDto> {
-                            it.minuteOfDay
-                        }.thenBy {
-                            it.doseId
-                        }
-                    )
+                doses = dailyDoses
             )
 
             runCatching {
@@ -211,6 +294,15 @@ private fun DailyScheduleContent(
         } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
             ensureDailyDoseOwner(ownerUid)
+
+            if (
+                requestVersion != SessionDataCache.version(
+                    ownerUid = ownerUid,
+                    screen = "schedule"
+                )
+            ) {
+                return@LaunchedEffect
+            }
 
             loaded = loaded.copy(
                 loading = false,
@@ -241,9 +333,16 @@ private fun DailyScheduleContent(
                     }
                 )
             },
-            onClose = {
+            onCloseRequest = { mustReload ->
                 selectedDoseId = null
-                revision++
+
+                if (mustReload) {
+                    SessionDataCache.invalidateMedicationData(
+                        ownerUid = ownerUid
+                    )
+
+                    revision++
+                }
             }
         )
         return
@@ -270,15 +369,32 @@ private fun DailyScheduleContent(
                     loading = true,
                     error = null
                 )
+
+                SessionDataCache.invalidate(
+                    ownerUid = ownerUid,
+                    screen = "schedule"
+                )
+
                 revision++
             }
         },
         onDoseClick = {
-            selectedDoseId = it
+            if (
+                ownerUid != null &&
+                !loaded.loading &&
+                loaded.error == null &&
+                cacheVersion == SessionDataCache.version(
+                    ownerUid = ownerUid,
+                    screen = "schedule"
+                )
+            ) {
+                selectedDoseId = it
+            }
         },
         onAccountClick = onAccountClick
     )
 }
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -297,6 +413,7 @@ private fun ScheduleListContent(
     hasLoaded: Boolean = true
 ) {
     val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
 
     PullToRefreshBox(
         isRefreshing = loading && hasLoaded,
@@ -307,7 +424,7 @@ private fun ScheduleListContent(
         },
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(colors.background)
     ) {
         Column(
             modifier = Modifier
@@ -358,13 +475,14 @@ private fun ScheduleListContent(
                     !signedIn -> {
                         Text(
                             text = "Vui lòng đăng nhập để xem lịch uống.",
-                            color = Color(0xFF526565)
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant
                         )
 
                         TextButton(onClick = onAccountClick) {
                             Text(
                                 text = "Mở tài khoản",
-                                color = Color(0xFF126B62)
+                                color = colors.primary
                             )
                         }
                     }
@@ -376,13 +494,14 @@ private fun ScheduleListContent(
                     error != null && !hasLoaded -> {
                         Text(
                             text = error,
-                            color = MaterialTheme.colorScheme.error
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.error
                         )
 
                         TextButton(onClick = onRefresh) {
                             Text(
                                 text = "Thử lại",
-                                color = Color(0xFF126B62)
+                                color = colors.primary
                             )
                         }
                     }
@@ -391,7 +510,8 @@ private fun ScheduleListContent(
                         if (error != null) {
                             Text(
                                 text = error,
-                                color = MaterialTheme.colorScheme.error
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.error
                             )
                         }
 
@@ -403,7 +523,7 @@ private fun ScheduleListContent(
                                 letterSpacing = 0.sp,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = Color(0xFF102A2A)
+                            color = colors.onBackground
                         )
 
                         if (doses.isEmpty()) {
@@ -411,13 +531,16 @@ private fun ScheduleListContent(
                                 text = "Chưa có liều thuốc cho ngày này.",
                                 modifier = Modifier.padding(vertical = 16.dp),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFF526565)
+                                color = colors.onSurfaceVariant
                             )
                         } else {
                             Text(
                                 text = "Chạm vào liều thuốc để xem chi tiết",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF526565)
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 13.sp,
+                                    lineHeight = 19.sp
+                                ),
+                                color = colors.onSurfaceVariant
                             )
 
                             doses.forEach { dose ->
@@ -442,21 +565,23 @@ private fun DailyDoseDetail(
     dose: DoseResponseDto,
     repository: DoseRepository,
     onUpdated: (DoseResponseDto) -> Unit,
-    onClose: () -> Unit,
+    onCloseRequest: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val now = rememberUiNow()
-
     val ui = dose.toScheduleDoseUiModel()
-
     var busy by remember(dose.doseId) {
         mutableStateOf(false)
     }
 
     var mustReload by remember(dose.doseId) {
         mutableStateOf(false)
+    }
+
+    val onClose: () -> Unit = {
+        onCloseRequest(mustReload)
     }
 
     var confirmation by remember(dose.doseId) {
@@ -742,8 +867,15 @@ private fun DailyDoseDetail(
     }
 }
 
+
 @Composable
 private fun DailyDoseListSkeleton() {
+    val colors = MaterialTheme.colorScheme
+
+    val isDark =
+        com.example.project_lttbd.data.model
+            .AppearancePreferences.isDarkModeEnabled
+
     val transition = rememberInfiniteTransition(
         label = "dailyDoseLoading"
     )
@@ -761,11 +893,23 @@ private fun DailyDoseListSkeleton() {
         label = "dailyDoseHighlight"
     )
 
+    val shimmerBase = if (isDark) {
+        Color(0xFF344A3E)
+    } else {
+        Color(0xFFE1E7E5)
+    }
+
+    val shimmerHighlight = if (isDark) {
+        Color(0xFF526C5D)
+    } else {
+        Color(0xFFF2F5F4)
+    }
+
     val brush = Brush.linearGradient(
         colors = listOf(
-            Color(0xFFE1E7E5),
-            Color(0xFFF2F5F4),
-            Color(0xFFE1E7E5)
+            shimmerBase,
+            shimmerHighlight,
+            shimmerBase
         ),
         start = Offset(offset, 0f),
         end = Offset(offset + 480f, 240f)
@@ -786,8 +930,8 @@ private fun DailyDoseListSkeleton() {
                 .width(120.dp)
                 .height(22.dp)
                 .background(
-                    brush,
-                    RoundedCornerShape(8.dp)
+                    brush = brush,
+                    shape = RoundedCornerShape(8.dp)
                 )
         )
 
@@ -795,10 +939,10 @@ private fun DailyDoseListSkeleton() {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                color = Color.White,
+                color = colors.surface,
                 border = BorderStroke(
-                    1.dp,
-                    Color(0xFFD7E2DF)
+                    width = 1.dp,
+                    color = colors.outlineVariant
                 )
             ) {
                 Row(
@@ -810,8 +954,8 @@ private fun DailyDoseListSkeleton() {
                         modifier = Modifier
                             .size(60.dp)
                             .background(
-                                brush,
-                                RoundedCornerShape(12.dp)
+                                brush = brush,
+                                shape = RoundedCornerShape(12.dp)
                             )
                     )
 
@@ -824,8 +968,8 @@ private fun DailyDoseListSkeleton() {
                                 .fillMaxWidth(0.85f)
                                 .height(18.dp)
                                 .background(
-                                    brush,
-                                    RoundedCornerShape(6.dp)
+                                    brush = brush,
+                                    shape = RoundedCornerShape(6.dp)
                                 )
                         )
 
@@ -834,8 +978,8 @@ private fun DailyDoseListSkeleton() {
                                 .fillMaxWidth(0.5f)
                                 .height(14.dp)
                                 .background(
-                                    brush,
-                                    RoundedCornerShape(6.dp)
+                                    brush = brush,
+                                    shape = RoundedCornerShape(6.dp)
                                 )
                         )
 
@@ -844,8 +988,8 @@ private fun DailyDoseListSkeleton() {
                                 .fillMaxWidth(0.7f)
                                 .height(12.dp)
                                 .background(
-                                    brush,
-                                    RoundedCornerShape(6.dp)
+                                    brush = brush,
+                                    shape = RoundedCornerShape(6.dp)
                                 )
                         )
                     }

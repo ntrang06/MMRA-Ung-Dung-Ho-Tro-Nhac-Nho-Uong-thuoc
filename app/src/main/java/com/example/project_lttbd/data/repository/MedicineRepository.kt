@@ -8,6 +8,7 @@ import com.example.project_lttbd.data.remote.MedicineApiClient
 import com.example.project_lttbd.data.remote.MedicineApiDto
 import com.example.project_lttbd.data.remote.MedicineRequestDto
 import com.example.project_lttbd.data.remote.MedicineUpdateRequestDto
+import com.example.project_lttbd.data.remote.SessionDataCache
 import com.example.project_lttbd.data.remote.dto.MedicineDto
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.TaskCompletionSource
@@ -48,8 +49,6 @@ class MedicineRepository {
     )
 
     private val gson = Gson()
-
-    // GET - DANH SÁCH THUỐC
     fun getMedicines(): Task<List<MedicineRecord>> {
         return runAsTask {
             val uid = currentUid()
@@ -69,8 +68,6 @@ class MedicineRepository {
             }
         }
     }
-
-    // GET - CHI TIẾT THUỐC
     fun getMedicine(
         medicineId: String
     ): Task<MedicineRecord> {
@@ -93,8 +90,6 @@ class MedicineRepository {
             result.toMedicineRecord()
         }
     }
-
-    // POST - THÊM THUỐC KHÔNG TẠO TRÙNG
     fun addMedicine(
         medicine: MedicineDto
     ): Task<String> {
@@ -106,10 +101,6 @@ class MedicineRepository {
                 BackendSession.authorizationHeader()
 
             ensureCurrentUser(uid)
-
-            // Lưu khóa trước khi gửi request.
-            // Khi mạng mất, lần retry của cùng nội dung
-            // sẽ sử dụng lại chính khóa này.
             val request = pendingCreateRequest(
                 uid = uid,
                 payload = payload
@@ -126,6 +117,10 @@ class MedicineRepository {
                     "Chưa xác nhận được thuốc đã lưu hay chưa. " +
                             "Vui lòng kiểm tra danh sách rồi thử lại.",
                     error
+                )
+            } finally {
+                SessionDataCache.invalidateMedicationData(
+                    ownerUid = uid
                 )
             }
 
@@ -146,16 +141,11 @@ class MedicineRepository {
             check(result.version >= 1) {
                 "Phiên bản thuốc trả về không hợp lệ."
             }
-
-            // Chỉ xóa khóa sau khi Backend xác nhận
-            // yêu cầu đã tạo hoặc được phát lại thành công.
             clearPendingCreateRequest(request)
 
             result.medicineId
         }
     }
-
-    // PUT - SỬA THUỐC CÓ KIỂM TRA VERSION
     fun updateMedicine(
         medicineId: String,
         medicine: MedicineDto
@@ -188,6 +178,10 @@ class MedicineRepository {
                             "Vui lòng tải lại trước khi thử lại.",
                     error
                 )
+            } finally {
+                SessionDataCache.invalidateMedicationData(
+                    ownerUid = uid
+                )
             }
 
             ensureCurrentUser(uid)
@@ -207,8 +201,6 @@ class MedicineRepository {
             }
         }
     }
-
-    // DELETE - GIỮ NGUYÊN LUỒNG XÓA
     fun deleteMedicine(
         medicineId: String
     ): Task<Void> {
@@ -224,16 +216,10 @@ class MedicineRepository {
             ensureCurrentUser(uid)
         }
     }
-
-    // =====================================================
-    // B3.3 - LƯU KHÓA YÊU CẦU TRÊN THIẾT BỊ
-    // =====================================================
-
     private data class PendingCreateRequest(
         val preferenceKey: String,
         val key: String
     )
-
     private fun pendingCreateRequest(
         uid: String,
         payload: MedicineRequestDto
@@ -283,7 +269,6 @@ class MedicineRepository {
             )
         }
     }
-
     private fun clearPendingCreateRequest(
         request: PendingCreateRequest
     ) {
@@ -295,8 +280,6 @@ class MedicineRepository {
             )
 
         synchronized(createRequestLock) {
-            // Chỉ xóa nếu đây vẫn là khóa
-            // đã sử dụng cho request thành công.
             val current = preferences.getString(
                 request.preferenceKey,
                 null
@@ -309,14 +292,10 @@ class MedicineRepository {
             }
         }
     }
-
     private fun createPreferenceKey(
         uid: String,
         payload: MedicineRequestDto
     ): String {
-        // Băm UID cùng nội dung yêu cầu.
-        // Không lưu trực tiếp tên thuốc hoặc ảnh
-        // trong tên khóa SharedPreferences.
         val content = "$uid\u0000${gson.toJson(payload)}"
 
         val digest = MessageDigest.getInstance("SHA-256")
@@ -328,11 +307,6 @@ class MedicineRepository {
 
         return "pending_$hex"
     }
-
-    // =====================================================
-    // DỮ LIỆU CHUNG DÙNG CHO POST VÀ PUT
-    // =====================================================
-
     private fun MedicineDto.toCreateRequest():
             MedicineRequestDto {
 
@@ -361,7 +335,6 @@ class MedicineRepository {
             sourceRecordId = sourceRecordId
         )
     }
-
     private fun MedicineDto.toUpdateRequest():
             MedicineUpdateRequestDto {
 
@@ -384,11 +357,6 @@ class MedicineRepository {
             sourceRecordId = fields.sourceRecordId
         )
     }
-
-    // =====================================================
-    // XỬ LÝ HTTP RESPONSE
-    // =====================================================
-
     private fun requireWriteResponse(
         response: Response<MedicineApiDto>
     ): MedicineApiDto {
@@ -435,11 +403,6 @@ class MedicineRepository {
                         "Vui lòng tải lại danh sách."
             )
     }
-
-    // =====================================================
-    // CHUYỂN API DTO SANG MODEL GIAO DIỆN
-    // =====================================================
-
     private fun MedicineApiDto.toMedicineRecord():
             MedicineRecord {
 
@@ -473,14 +436,12 @@ class MedicineRepository {
             )
         )
     }
-
     private fun parseTimestamp(
         value: String?
     ): Timestamp? {
         if (value.isNullOrBlank()) {
             return null
         }
-
         return runCatching {
             val normalized = value
                 .substringBefore('.')
@@ -502,11 +463,6 @@ class MedicineRepository {
             )
         }.getOrNull()
     }
-
-    // =====================================================
-    // GOOGLE TASK - GIỮ TƯƠNG THÍCH GIAO DIỆN
-    // =====================================================
-
     private fun <T> runAsTask(
         operation: suspend () -> T
     ): Task<T> {
@@ -530,7 +486,6 @@ class MedicineRepository {
 
         return source.task
     }
-
     private fun runAsVoidTask(
         operation: suspend () -> Unit
     ): Task<Void> {
@@ -553,14 +508,12 @@ class MedicineRepository {
 
         return source.task
     }
-
     private fun currentUid(): String {
         return FirebaseProvider.auth.currentUser?.uid
             ?: throw IllegalStateException(
                 "Vui lòng đăng nhập để quản lý thuốc."
             )
     }
-
     private fun ensureCurrentUser(
         uid: String
     ) {
@@ -571,7 +524,6 @@ class MedicineRepository {
                     "Vui lòng tải lại."
         }
     }
-
     private fun validateMedicineId(
         medicineId: String
     ) {
@@ -582,7 +534,6 @@ class MedicineRepository {
             "Mã thuốc không hợp lệ."
         }
     }
-
     companion object {
         private val createRequestLock = Any()
     }
