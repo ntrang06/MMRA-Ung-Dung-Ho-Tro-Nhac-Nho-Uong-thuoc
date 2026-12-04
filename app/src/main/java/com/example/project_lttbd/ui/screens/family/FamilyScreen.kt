@@ -460,43 +460,47 @@ fun FamilyScreen(
                             color = colors.secondaryText
                         )
 
-                        Button(
-                            onClick = onInviteClick,
-                            modifier =
-                                Modifier.fillMaxWidth(),
-                            shape =
-                                RoundedCornerShape(10.dp),
-                            colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor =
-                                        colors.primary,
-                                    contentColor =
-                                        if (colors.darkMode) {
-                                            Color(0xFF172722)
-                                        } else {
-                                            Color.White
-                                        }
-                                )
-                        ) {
-                            Text("Tạo lời mời")
+                        if (UserProfileManager.canCreateInvitation) {
+                            Button(
+                                onClick = onInviteClick,
+                                modifier =
+                                    Modifier.fillMaxWidth(),
+                                shape =
+                                    RoundedCornerShape(10.dp),
+                                colors =
+                                    ButtonDefaults.buttonColors(
+                                        containerColor =
+                                            colors.primary,
+                                        contentColor =
+                                            if (colors.darkMode) {
+                                                Color(0xFF172722)
+                                            } else {
+                                                Color.White
+                                            }
+                                    )
+                            ) {
+                                Text("Tạo lời mời")
+                            }
                         }
 
-                        OutlinedButton(
-                            onClick =
-                                onInviteDetailClick,
-                            modifier =
-                                Modifier.fillMaxWidth(),
-                            shape =
-                                RoundedCornerShape(10.dp),
-                            border = BorderStroke(
-                                1.dp,
-                                colors.primary
-                            )
-                        ) {
-                            Text(
-                                text = "Nhập mã lời mời",
-                                color = colors.primary
-                            )
+                        if (UserProfileManager.canJoinByInvitationCode) {
+                            OutlinedButton(
+                                onClick =
+                                    onInviteDetailClick,
+                                modifier =
+                                    Modifier.fillMaxWidth(),
+                                shape =
+                                    RoundedCornerShape(10.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    colors.primary
+                                )
+                            ) {
+                                Text(
+                                    text = "Nhập mã lời mời",
+                                    color = colors.primary
+                                )
+                            }
                         }
                     }
                 }
@@ -760,25 +764,29 @@ private fun FamilyHeader(
                     showAddMenu = false
                 }
             ) {
-                DropdownMenuItem(
-                    text = {
-                        Text("Tạo lời mời")
-                    },
-                    onClick = {
-                        showAddMenu = false
-                        onInviteClick()
-                    }
-                )
+                if (UserProfileManager.canCreateInvitation) {
+                    DropdownMenuItem(
+                        text = {
+                            Text("Tạo lời mời")
+                        },
+                        onClick = {
+                            showAddMenu = false
+                            onInviteClick()
+                        }
+                    )
+                }
 
-                DropdownMenuItem(
-                    text = {
-                        Text("Nhập mã lời mời")
-                    },
-                    onClick = {
-                        showAddMenu = false
-                        onInviteDetailClick()
-                    }
-                )
+                if (UserProfileManager.canJoinByInvitationCode) {
+                    DropdownMenuItem(
+                        text = {
+                            Text("Nhập mã lời mời")
+                        },
+                        onClick = {
+                            showAddMenu = false
+                            onInviteDetailClick()
+                        }
+                    )
+                }
             }
         }
 
