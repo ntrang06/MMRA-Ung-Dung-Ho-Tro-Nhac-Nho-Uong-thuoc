@@ -55,7 +55,8 @@ fun EmailLoginScreen(
     onForgotPasswordClick: () -> Unit = {},
     onRegisterClick: () -> Unit = {},
     isLoading: Boolean = false,
-    externalError: String? = null
+    externalError: String? = null,
+    showGoogleLogin: Boolean = true
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -298,42 +299,44 @@ fun EmailLoginScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            if (showGoogleLogin) {
+                Spacer(modifier = Modifier.height(16.dp))
 
-            Text(
-                text = stringResource(id = R.string.or_divider),
-                fontSize = 13.sp,
-                color = subTextColor,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
+                Text(
+                    text = stringResource(id = R.string.or_divider),
+                    fontSize = 13.sp,
+                    color = subTextColor,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-            OutlinedButton(
-                onClick = onGoogleLoginClick,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.5.dp, primaryColor),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
+                OutlinedButton(
+                    onClick = onGoogleLoginClick,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.5.dp, primaryColor),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_google),
-                        contentDescription = stringResource(id = R.string.cd_google_logo),
-                        tint = Color.Unspecified,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(id = R.string.login_continue_google),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = primaryColor,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_google),
+                            contentDescription = stringResource(id = R.string.cd_google_logo),
+                            tint = Color.Unspecified,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(id = R.string.login_continue_google),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = primaryColor,
+                        )
+                    }
                 }
             }
 
