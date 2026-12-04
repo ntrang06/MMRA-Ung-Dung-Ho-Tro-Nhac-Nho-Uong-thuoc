@@ -1,4 +1,3 @@
-
 package com.example.project_lttbd.data.repository
 
 import com.example.project_lttbd.data.image.MedicinePhotoCodec
@@ -356,7 +355,10 @@ class MedicineRepository {
             strengthUnit = strengthUnit.trim(),
             dosageForm = dosageForm.trim(),
             note = note.trim(),
-            imageUrl = imageUrl
+            imageUrl = imageUrl,
+            catalogId = catalogId,
+            sourceSystem = sourceSystem,
+            sourceRecordId = sourceRecordId
         )
     }
 
@@ -376,7 +378,10 @@ class MedicineRepository {
             dosageForm = fields.dosageForm,
             note = fields.note,
             imageUrl = fields.imageUrl,
-            expectedVersion = version
+            expectedVersion = version,
+            catalogId = fields.catalogId,
+            sourceSystem = fields.sourceSystem,
+            sourceRecordId = fields.sourceRecordId
         )
     }
 
@@ -461,7 +466,10 @@ class MedicineRepository {
                 imageUrl = imageUrl,
                 createdAt = parseTimestamp(createdAt),
                 updatedAt = parseTimestamp(updatedAt),
-                version = version
+                version = version,
+                catalogId = catalogId,
+                sourceSystem = sourceSystem,
+                sourceRecordId = sourceRecordId
             )
         )
     }
