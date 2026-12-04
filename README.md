@@ -23,7 +23,7 @@
   <strong>Đồ án môn học: Lập trình Thiết bị Di động – Nhóm J</strong>
 </p>
 
-## ✍️ Authors <a name = "authors"></a>
+## ✍️ Thành viên <a name = "authors"></a>
 
 - **GVHD**: **Trương Quang Tuấn** – Giảng viên hướng dẫn môn học Lập trình Thiết bị Di động
 - **Bùi Ngọc Trang** (`079306029517`) – [@ntrang06](https://github.com/ntrang06)
@@ -38,7 +38,7 @@
 
 Ứng dụng hướng đến người lớn tuổi, người có nhu cầu uống thuốc thường xuyên và người thân hỗ trợ chăm sóc.
 
-Dự án được phát triển và hoàn thiện dựa trên mã nguồn ứng dụng MMRA, phục vụ môn **Đồ án thực tế Công nghệ phần mềm**.
+Dự án được phát triển và hoàn thiện dựa trên mã nguồn ứng dụng MMRA, phục vụ môn **Lập trình thiết bị di động**.
 
 Hệ thống gồm ứng dụng Android, Web Admin, Backend API và cơ sở dữ liệu.
 
