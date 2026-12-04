@@ -66,6 +66,31 @@ object UserProfileManager {
     var email by mutableStateOf("")
     var phone by mutableStateOf("")
 
+    val selectedRoles: Set<TargetRole>
+        get() = when (role) {
+            "Người chăm sóc" -> setOf(TargetRole.CAREGIVER)
+            "Cả bản thân và người thân" -> setOf(TargetRole.PATIENT, TargetRole.CAREGIVER)
+            else -> setOf(TargetRole.PATIENT)
+        }
+
+    val canCreateInvitation: Boolean
+        get() = TargetRole.CAREGIVER in selectedRoles
+
+    val canJoinByInvitationCode: Boolean
+        get() = TargetRole.PATIENT in selectedRoles
+
+    val canJoinByQrCode: Boolean
+        get() = TargetRole.PATIENT in selectedRoles
+
+    fun updateRole(context: Context, newRole: String) {
+        role = newRole
+        val session = AccountSessionManager.getSessionByUid(activeUid.orEmpty())
+        val uid = session?.uid ?: activeUid
+        if (!uid.isNullOrBlank()) {
+            persistLocal(context, uid)
+        }
+    }
+
     var isLargeTextEnabled by mutableStateOf(true)
     var isVoiceGuidanceEnabled by mutableStateOf(true)
     var voiceVolume by mutableFloatStateOf(0.7f)
