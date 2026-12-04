@@ -1299,29 +1299,51 @@ fun MMRANavHost(
         }
 
         composable(MMRADestinations.FAMILY_INVITE) {
-            InviteFamilyScreen(
-                onBackClick = {
+            if (!UserProfileManager.canCreateInvitation) {
+                LaunchedEffect(Unit) {
+                    Toast.makeText(
+                        context,
+                        "Chế độ sử dụng hiện tại không hỗ trợ tạo lời mời.",
+                        Toast.LENGTH_SHORT
+                    ).show()
                     navController.popBackStack()
                 }
-            )
+            } else {
+                InviteFamilyScreen(
+                    onBackClick = {
+                        navController.popBackStack()
+                    }
+                )
+            }
         }
 
         composable(MMRADestinations.FAMILY_INVITE_DETAIL) {
-            FamilyInviteDetailScreen(
-                onAcceptSuccess = { _ ->
-                    navController.navigate(
-                        MMRADestinations.FAMILY
-                    ) {
-                        popUpTo(MMRADestinations.FAMILY) {
-                            inclusive = true
-                        }
-                        launchSingleTop = true
-                    }
-                },
-                onBackClick = {
+            if (!UserProfileManager.canJoinByInvitationCode) {
+                LaunchedEffect(Unit) {
+                    Toast.makeText(
+                        context,
+                        "Chế độ sử dụng hiện tại không hỗ trợ tham gia bằng mã lời mời.",
+                        Toast.LENGTH_SHORT
+                    ).show()
                     navController.popBackStack()
                 }
-            )
+            } else {
+                FamilyInviteDetailScreen(
+                    onAcceptSuccess = { _ ->
+                        navController.navigate(
+                            MMRADestinations.FAMILY
+                        ) {
+                            popUpTo(MMRADestinations.FAMILY) {
+                                inclusive = true
+                            }
+                            launchSingleTop = true
+                        }
+                    },
+                    onBackClick = {
+                        navController.popBackStack()
+                    }
+                )
+            }
         }
 
         composable(

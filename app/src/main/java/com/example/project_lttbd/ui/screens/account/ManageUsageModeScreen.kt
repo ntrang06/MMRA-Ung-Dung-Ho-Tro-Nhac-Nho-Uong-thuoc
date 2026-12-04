@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +72,7 @@ fun ManageUsageModeScreen(
     onCancelClick: () -> Unit = {},
     onConfirmSave: (Set<TargetRole>) -> Unit = {},
 ) {
+    val context = LocalContext.current
     val primaryColor = Color(0xFF0F5B51)
     val lightBgColor = Color(0xFFE0F0EC)
     val darkTextColor = Color(0xFF0A3C35)
@@ -443,7 +445,7 @@ fun ManageUsageModeScreen(
                                 Button(
                                     onClick = {
                                         val newRoles = UsageModeType.PATIENT_ONLY.toTargetRoleSet()
-                                        UserProfileManager.role = "Người uống thuốc"
+                                        UserProfileManager.updateRole(context, "Người uống thuốc")
                                         pendingDialogMode = null
                                         onConfirmSave(newRoles)
                                     },
@@ -517,7 +519,7 @@ fun ManageUsageModeScreen(
                                 Button(
                                     onClick = {
                                         val newRoles = UsageModeType.CAREGIVER_ONLY.toTargetRoleSet()
-                                        UserProfileManager.role = "Người chăm sóc"
+                                        UserProfileManager.updateRole(context, "Người chăm sóc")
                                         pendingDialogMode = null
                                         onConfirmSave(newRoles)
                                     },
@@ -591,7 +593,7 @@ fun ManageUsageModeScreen(
                                 Button(
                                     onClick = {
                                         val newRoles = UsageModeType.COMBINED.toTargetRoleSet()
-                                        UserProfileManager.role = "Cả bản thân và người thân"
+                                        UserProfileManager.updateRole(context, "Cả bản thân và người thân")
                                         pendingDialogMode = null
                                         onConfirmSave(newRoles)
                                     },
