@@ -1,4 +1,3 @@
-
 package com.example.project_lttbd.ui.screens.account
 
 import android.graphics.Bitmap
@@ -45,6 +44,7 @@ import com.example.project_lttbd.R
 import com.example.project_lttbd.data.model.UserProfileManager
 import com.example.project_lttbd.data.remote.FeedbackRepository
 import kotlinx.coroutines.launch
+import androidx.compose.ui.draw.alpha
 
 @Composable
 fun MyAccountScreen(
@@ -345,6 +345,7 @@ fun MyAccountScreen(
                             id = R.string.account_edit_phone
                         ),
                         subtitle = UserProfileManager.phone,
+                        enabled = false,
                         onClick = onEditPhoneClick
                     )
                 }
@@ -630,13 +631,18 @@ private fun AccountSettingRow(
     titleColor: Color = Color(0xFF0A3C35),
     iconBgColor: Color = Color(0xFFEFF7F4),
     iconTint: Color = Color(0xFF0F5B51),
+    enabled: Boolean = true,
     onClick: () -> Unit = {}
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .alpha(if (enabled) 1f else 0.4f)
+            .clickable(
+                enabled = enabled,
+                onClick = onClick
+            )
             .padding(14.dp)
     ) {
         Surface(

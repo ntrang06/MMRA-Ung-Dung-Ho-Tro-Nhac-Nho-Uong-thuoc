@@ -117,13 +117,60 @@ class FamilyViewModel(
     private var membersRequestVersion = 0L
     private var membersOwnerUid: String? = null
     private var observedFamilyVersion: Long? = null
+    private data class SharedDoseCacheEntry(
+        val doses: List<SharedDoseDto>,
+        val loadedAt: Long,
+        val member: FamilyMemberResponseDto
+    )
 
+    private val sharedDoseCacheMaxAge = 60_000L
+
+    var hasLoadedMembers by mutableStateOf(false)
+        private set
+
+    var hasLoadedSharedDoses by mutableStateOf(false)
+        private set
+
+    private fun sharedDoseCacheKey(
+        linkId: String,
+        date: String
+    ): String {
+        return "shared_doses:$linkId:$date"
+    }
+
+    private fun getCachedSharedDoses(
+        ownerUid: String,
+        linkId: String,
+        date: String
+    ): SharedDoseCacheEntry? {
+        val member = members.firstOrNull {
+            it.linkId == linkId &&
+                    it.role == "caregiver" &&
+                    it.permissions.viewDoseStatus == true
+        } ?: return null
+
+        val cached =
+            SessionDataCache.get<SharedDoseCacheEntry>(
+                ownerUid = ownerUid,
+                screen = "family",
+                dataKey = sharedDoseCacheKey(linkId, date)
+            ) ?: return null
+
+        val age = android.os.SystemClock.elapsedRealtime() -
+                cached.loadedAt
+
+        return cached.takeIf {
+            age in 0L..sharedDoseCacheMaxAge &&
+                    it.member == member
+        }
+    }
     private fun clearSharedData() {
         scheduleRequestVersion++
         doseRequestVersion++
 
         sharedSchedules = emptyList()
         sharedDoses = emptyList()
+        hasLoadedSharedDoses = false
 
         activeScheduleLinkId = null
         activeDoseLinkId = null
@@ -175,6 +222,7 @@ class FamilyViewModel(
             members = emptyList()
             membersError = null
             isLoadingMembers = false
+            hasLoadedMembers = false
 
             clearSharedData()
         }
@@ -213,9 +261,14 @@ class FamilyViewModel(
                 )
 
             if (cachedMembers != null) {
+                if (members != cachedMembers) {
+                    clearSharedData()
+                }
+
                 members = cachedMembers
                 membersError = null
                 isLoadingMembers = false
+                hasLoadedMembers = true
                 return
             }
         }
@@ -256,6 +309,7 @@ class FamilyViewModel(
                 }
 
                 members = result
+                hasLoadedMembers = true
 
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -596,83 +650,168 @@ class FamilyViewModel(
 
     fun loadSharedDoses(
         linkId: String,
-        date: String
+        date: String,
+        forceRefresh: Boolean = true
     ) {
-        val targetLinkId =
-            linkId.trim()
+        val targetLinkId = linkId.trim()
+        val targetDate = date.trim()
 
-        val targetDate =
-            date.trim()
         val ownerUid = FirebaseProvider.auth.currentUser?.uid
             ?: return
+
+        if (membersOwnerUid != ownerUid) return
+
+        val member = members.firstOrNull {
+            it.linkId == targetLinkId &&
+                    it.role == "caregiver" &&
+                    it.permissions.viewDoseStatus == true
+        }
+
+        if (member == null) {
+            clearSharedData()
+            return
+        }
 
         val familyVersion = SessionDataCache.version(
             ownerUid = ownerUid,
             screen = "family"
         )
 
-        val requestVersion =
-            ++doseRequestVersion
+        val cacheKey = sharedDoseCacheKey(
+            targetLinkId,
+            targetDate
+        )
+
+        val requestVersion = ++doseRequestVersion
+
+        val cached = getCachedSharedDoses(
+            ownerUid = ownerUid,
+            linkId = targetLinkId,
+            date = targetDate
+        )
 
         activeDoseLinkId = targetLinkId
         activeDoseDate = targetDate
+        sharedDataError = null
+
+        hasLoadedSharedDoses = cached != null
+        sharedDoses = cached?.doses.orEmpty()
+
+        if (!forceRefresh && cached != null) {
+            isLoadingDoses = false
+            return
+        }
 
         isLoadingDoses = true
-        sharedDataError = null
-        sharedDoses = emptyList()
+
+        fun isCurrentRequest(): Boolean {
+            return requestVersion == doseRequestVersion &&
+                    activeDoseLinkId == targetLinkId &&
+                    activeDoseDate == targetDate &&
+                    membersOwnerUid == ownerUid &&
+                    FirebaseProvider.auth.currentUser?.uid == ownerUid &&
+                    familyVersion == SessionDataCache.version(
+                ownerUid = ownerUid,
+                screen = "family"
+            ) &&
+                    members.any { it == member }
+        }
 
         viewModelScope.launch {
             try {
-                val result =
-                    repository.getSharedDoses(
-                        targetLinkId,
-                        targetDate
-                    )
+                val result = repository.getSharedDoses(
+                    targetLinkId,
+                    targetDate
+                )
 
-                if (
-                    requestVersion == doseRequestVersion &&
-                    activeDoseLinkId == targetLinkId &&
-                    activeDoseDate == targetDate &&
-                    FirebaseProvider.auth.currentUser?.uid == ownerUid &&
-                    familyVersion == SessionDataCache.version(
-                        ownerUid = ownerUid,
-                        screen = "family"
-                    )
-                ) {
-                    sharedDoses = result
+                currentCoroutineContext().ensureActive()
+
+                if (!isCurrentRequest()) {
+                    return@launch
                 }
+
+                SessionDataCache.put(
+                    ownerUid = ownerUid,
+                    screen = "family",
+                    dataKey = cacheKey,
+                    data = SharedDoseCacheEntry(
+                        doses = result,
+                        loadedAt =
+                            android.os.SystemClock.elapsedRealtime(),
+                        member = member
+                    ),
+                    expectedVersion = familyVersion
+                )
+
+                sharedDoses = result
+                hasLoadedSharedDoses = true
 
             } catch (cancelled: CancellationException) {
                 throw cancelled
 
             } catch (error: FamilyException) {
-                if (
-                    requestVersion ==
-                    doseRequestVersion
-                ) {
+                if (isCurrentRequest()) {
+                    sharedDoses = emptyList()
+                    hasLoadedSharedDoses = false
+
                     sharedDataError = error.message
+
+                    SessionDataCache.put(
+                        ownerUid = ownerUid,
+                        screen = "family",
+                        dataKey = cacheKey,
+                        data = SharedDoseCacheEntry(
+                            doses = emptyList(),
+                            loadedAt = -sharedDoseCacheMaxAge,
+                            member = member
+                        ),
+                        expectedVersion = familyVersion
+                    )
                 }
 
             } catch (error: Exception) {
-                if (
-                    requestVersion ==
-                    doseRequestVersion
-                ) {
+                if (isCurrentRequest()) {
+                    sharedDoses = emptyList()
+                    hasLoadedSharedDoses = false
+
                     sharedDataError =
                         "Không thể tải trạng thái liều của người thân."
+
+                    SessionDataCache.put(
+                        ownerUid = ownerUid,
+                        screen = "family",
+                        dataKey = cacheKey,
+                        data = SharedDoseCacheEntry(
+                            doses = emptyList(),
+                            loadedAt = -sharedDoseCacheMaxAge,
+                            member = member
+                        ),
+                        expectedVersion = familyVersion
+                    )
                 }
 
             } finally {
-                if (
-                    requestVersion ==
-                    doseRequestVersion
-                ) {
+                if (requestVersion == doseRequestVersion) {
                     isLoadingDoses = false
                 }
             }
         }
     }
+    fun hasCachedSharedDoses(
+        linkId: String,
+        date: String
+    ): Boolean {
+        val ownerUid = FirebaseProvider.auth.currentUser?.uid
+            ?: return false
 
+        if (membersOwnerUid != ownerUid) return false
+
+        return getCachedSharedDoses(
+            ownerUid = ownerUid,
+            linkId = linkId,
+            date = date
+        ) != null
+    }
     fun loadFamilyAlerts(
         date: String? = null,
         linkId: String? = null

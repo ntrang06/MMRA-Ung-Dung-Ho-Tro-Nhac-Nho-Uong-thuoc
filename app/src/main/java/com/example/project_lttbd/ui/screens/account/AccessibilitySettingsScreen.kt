@@ -19,7 +19,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
+import androidx.compose.ui.draw.alpha
 import com.example.project_lttbd.R
 import com.example.project_lttbd.data.model.AppearancePreferences
 import com.example.project_lttbd.data.model.UserProfileManager
@@ -259,10 +259,10 @@ fun AccessibilitySettingsScreen(
 
             Spacer(Modifier.height(16.dp))
 
-            // 2. Chế độ tối, không còn trùng
-            // với màn Hướng dẫn giọng nói.
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(0.5f),
                 shape = RoundedCornerShape(16.dp),
                 color = cardBackground,
                 border = BorderStroke(
@@ -328,9 +328,8 @@ fun AccessibilitySettingsScreen(
 
                     Switch(
                         checked = isDarkMode,
-                        onCheckedChange = {
-                            isDarkMode = it
-                        },
+                        onCheckedChange = null,
+                        enabled = false,
                         colors = switchColors
                     )
                 }

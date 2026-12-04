@@ -45,7 +45,7 @@ fun ScheduleSetupScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFFF7FAF9))
+            .background(MaterialTheme.colorScheme.background)
             .imePadding()
     ) {
         Column(
@@ -157,7 +157,7 @@ fun ScheduleSetupScreen(
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            color = Color(0xFFF7FAF9)
+            color = MaterialTheme.colorScheme.background
         ) {
             Column(
                 modifier = Modifier.padding(
@@ -199,7 +199,7 @@ private fun ScheduleSetupHeader(
                     contentDescription = "Quay lại"
                 },
             shape = CircleShape,
-            color = Color(0xFFEEF5F3)
+            color = MaterialTheme.colorScheme.surfaceVariant
         ) {
             Box(
                 contentAlignment = Alignment.Center
@@ -223,7 +223,7 @@ private fun ScheduleSetupHeader(
                     letterSpacing = 0.sp,
                     fontWeight = FontWeight.Bold
                 ),
-                color = Color(0xFF102A2A)
+                color = MaterialTheme.colorScheme.onBackground
             )
 
             Text(
@@ -233,7 +233,7 @@ private fun ScheduleSetupHeader(
                     lineHeight = 19.5.sp,
                     letterSpacing = 0.sp
                 ),
-                color = Color(0xFF526565)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -246,7 +246,7 @@ private fun ScheduleMedicineSummary(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = Color(0xFFEDF5FF)
+        color = MaterialTheme.colorScheme.surfaceVariant
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -256,10 +256,10 @@ private fun ScheduleMedicineSummary(
             Surface(
                 modifier = Modifier.width(54.dp),
                 shape = RoundedCornerShape(14.dp),
-                color = Color(0xFFEDF5FF),
+                color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(
                     width = 1.dp,
-                    color = Color(0xFF2E6FAD)
+                    color = MaterialTheme.colorScheme.outline
                 )
             ) {
                 Column(
@@ -279,7 +279,7 @@ private fun ScheduleMedicineSummary(
                         painter = painterResource(R.drawable.thuoc),
                         contentDescription = null,
                         modifier = Modifier.size(25.dp),
-                        tint = Color(0xFF2E6FAD)
+                        tint = MaterialTheme.colorScheme.primary
                     )
 
                     if (state.medicineCode.isNotBlank()) {
@@ -291,7 +291,7 @@ private fun ScheduleMedicineSummary(
                                 letterSpacing = 0.sp,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = Color(0xFF2E6FAD)
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -309,7 +309,7 @@ private fun ScheduleMedicineSummary(
                         letterSpacing = 0.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = Color(0xFF102A2A)
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 if (state.dosageForm.isNotBlank()) {
@@ -320,7 +320,7 @@ private fun ScheduleMedicineSummary(
                             lineHeight = 17.sp,
                             letterSpacing = 0.sp
                         ),
-                        color = Color(0xFF526565)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -328,7 +328,13 @@ private fun ScheduleMedicineSummary(
             if (state.confirmed) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = Color(0xFFE3F4E9)
+                    color = if (
+                        com.example.project_lttbd.data.model.AppearancePreferences.isDarkModeEnabled
+                    ) {
+                        Color(0xFF294D39)
+                    } else {
+                        Color(0xFFE3F4E9)
+                    }
                 ) {
                     Row(
                         modifier = Modifier.padding(
@@ -350,7 +356,13 @@ private fun ScheduleMedicineSummary(
                                 letterSpacing = 0.sp,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = Color(0xFF287A4D)
+                            color = if (
+                                com.example.project_lttbd.data.model.AppearancePreferences.isDarkModeEnabled
+                            ) {
+                                Color(0xFF91D8AC)
+                            } else {
+                                Color(0xFF287A4D)
+                            }
                         )
                     }
                 }
@@ -367,10 +379,10 @@ private fun ScheduleSetupGroup(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = Color.White,
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = 1.dp,
-            color = Color(0xFFD7E2DF)
+            color = MaterialTheme.colorScheme.outlineVariant
         )
     ) {
         Column(
@@ -391,7 +403,7 @@ private fun ScheduleSetupGroup(
                     letterSpacing = 0.sp,
                     fontWeight = FontWeight.Bold
                 ),
-                color = Color(0xFF102A2A)
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             content()
@@ -422,7 +434,7 @@ private fun ScheduleSetupRow(
             Surface(
                 modifier = Modifier.size(32.dp),
                 shape = RoundedCornerShape(8.dp),
-                color = Color(0xFFEEF5F3)
+                color = MaterialTheme.colorScheme.surfaceVariant
             ) {
                 Box(
                     contentAlignment = Alignment.Center
@@ -445,7 +457,7 @@ private fun ScheduleSetupRow(
                         lineHeight = 16.sp,
                         letterSpacing = 0.sp
                     ),
-                    color = Color(0xFF526565)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Text(
@@ -456,7 +468,7 @@ private fun ScheduleSetupRow(
                         letterSpacing = 0.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = Color(0xFF102A2A)
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 if (supportingText.isNotBlank()) {
@@ -467,7 +479,7 @@ private fun ScheduleSetupRow(
                             lineHeight = 15.sp,
                             letterSpacing = 0.sp
                         ),
-                        color = Color(0xFF526565)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -485,7 +497,7 @@ private fun ScheduleSetupDivider() {
         modifier = Modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(Color(0xFFD7E2DF))
+            .background(MaterialTheme.colorScheme.outlineVariant)
     )
 }
 
@@ -506,11 +518,13 @@ private fun ScheduleSetupFieldIcon(
             painter = painterResource(resource),
             contentDescription = null,
             modifier = modifier,
-            tint = Color(0xFF126B62)
+            tint = MaterialTheme.colorScheme.primary
         )
     } else {
+        val iconColor = MaterialTheme.colorScheme.primary
+
         Canvas(modifier = modifier) {
-            val color = Color(0xFF126B62)
+            val color = iconColor
             val strokeWidth = 1.6.dp.toPx()
             val w = size.width
             val h = size.height
@@ -592,8 +606,10 @@ private fun ScheduleSetupChevron(
     modifier: Modifier = Modifier,
     pointsLeft: Boolean = false
 ) {
+    val chevronColor = MaterialTheme.colorScheme.onSurfaceVariant
+
     Canvas(modifier = modifier) {
-        val color = Color(0xFF526565)
+        val color = chevronColor
         val strokeWidth = 1.8.dp.toPx()
 
         val outerX = if (pointsLeft) {
@@ -642,8 +658,16 @@ private fun ScheduleSetupChevron(
 private fun ScheduleSetupCheck(
     modifier: Modifier = Modifier
 ) {
+    val checkColor = if (
+        com.example.project_lttbd.data.model.AppearancePreferences.isDarkModeEnabled
+    ) {
+        Color(0xFF91D8AC)
+    } else {
+        Color(0xFF287A4D)
+    }
+
     Canvas(modifier = modifier) {
-        val color = Color(0xFF287A4D)
+        val color = checkColor
         val strokeWidth = 1.6.dp.toPx()
 
         drawLine(
