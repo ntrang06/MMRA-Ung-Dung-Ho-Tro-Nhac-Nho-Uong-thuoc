@@ -23,11 +23,13 @@ from pydantic import (
 )
 
 from app.api.deps import AdminUser
+from app.core.config import get_settings
 from app.api.v1.shared import (
     ADMIN_AUDIT_LOGS_COLLECTION,
     admin_error,
     admin_unavailable,
     get_firestore_client,
+    is_admin_role_management_audit,
     now_utc,
 )
 
@@ -61,6 +63,8 @@ class AdminMeResponse(BaseModel):
 
     uid: str
     isAdmin: bool
+    role: str
+    isSuperAdmin: bool
 
 
 class AdminSummaryResponse(BaseModel):
@@ -77,11 +81,13 @@ class CatalogMedicineInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=200)
+    activeIngredient: str = Field(default="", max_length=500)
     strength: str = Field(default="", max_length=100)
     dosageForm: str = Field(default="", max_length=100)
     source: str = Field(default="admin", max_length=100)
+    manufacturer: str = Field(default="", max_length=200)
 
-    @field_validator("name", "strength", "dosageForm", "source")
+    @field_validator("name", "activeIngredient", "strength", "dosageForm", "source", "manufacturer")
     @classmethod
     def strip_text(cls, value: str) -> str:
         return value.strip()
@@ -103,12 +109,14 @@ class CatalogMedicineUpdateInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = Field(default=None, min_length=1, max_length=200)
+    activeIngredient: str | None = Field(default=None, max_length=500)
     strength: str | None = Field(default=None, max_length=100)
     dosageForm: str | None = Field(default=None, max_length=100)
     source: str | None = Field(default=None, max_length=100)
+    manufacturer: str | None = Field(default=None, max_length=200)
     active: bool | None = None
 
-    @field_validator("name", "strength", "dosageForm", "source")
+    @field_validator("name", "activeIngredient", "strength", "dosageForm", "source", "manufacturer")
     @classmethod
     def strip_optional_text(cls, value: str | None) -> str | None:
         if value is None:
@@ -133,9 +141,11 @@ class CatalogMedicineUpdateInput(BaseModel):
     def ensure_at_least_one_field(self):
         if (
             self.name is None
+            and self.activeIngredient is None
             and self.strength is None
             and self.dosageForm is None
             and self.source is None
+            and self.manufacturer is None
             and self.active is None
         ):
             raise ValueError("Cần ít nhất một trường để cập nhật.")
@@ -147,9 +157,20 @@ class CatalogMedicineResponse(BaseModel):
 
     catalogId: str
     name: str
+    activeIngredient: str = ""
     strength: str
     dosageForm: str
     source: str
+    sourceSystem: str = "manual"
+    sourceRecordId: str | None = None
+    sourceUpdatedAt: datetime | None = None
+    importedAt: datetime | None = None
+    sourceMetadata: dict[str, Any] = Field(default_factory=dict)
+    manufacturer: str = ""
+    fieldOverrides: list[str] = Field(default_factory=list)
+    duplicateReviewStatus: str = "clear"
+    duplicateReviewReason: str | None = None
+    possibleDuplicateCatalogIds: list[str] = Field(default_factory=list)
     active: bool
     createdAt: datetime
     updatedAt: datetime
@@ -160,6 +181,9 @@ class AdminMedicinesResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[CatalogMedicineResponse]
+    total: int = 0
+    page: int = 1
+    pageSize: int = 50
 
 
 class AdminAuditLogResponse(BaseModel):
@@ -171,12 +195,17 @@ class AdminAuditLogResponse(BaseModel):
     resourceType: str
     resourceId: str
     createdAt: datetime
+    description: str = ""
+    result: str = "success"
 
 
 class AdminAuditLogsResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[AdminAuditLogResponse]
+    total: int = 0
+    limit: int = 50
+    offset: int = 0
 
 
 # ============================================================
@@ -189,6 +218,20 @@ def _normalize_timestamp(value: Any, fallback: datetime | None = None) -> dateti
         if value.tzinfo is None:
             return value.replace(tzinfo=timezone.utc)
         return value
+    if isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+            return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed
+        except ValueError:
+            pass
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        try:
+            ts = float(value)
+            if ts > 1e11:
+                ts = ts / 1000.0
+            return datetime.fromtimestamp(ts, tz=timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            pass
     return fallback or datetime.min.replace(tzinfo=timezone.utc)
 
 
@@ -201,9 +244,20 @@ def _snapshot_to_catalog_medicine(
     return CatalogMedicineResponse(
         catalogId=catalog_id,
         name=str(data.get("name") or ""),
+        activeIngredient=str(data.get("activeIngredient") or ""),
         strength=str(data.get("strength") or ""),
         dosageForm=str(data.get("dosageForm") or ""),
         source=str(data.get("source") or ""),
+        sourceSystem=str(data.get("sourceSystem") or "manual"),
+        sourceRecordId=str(data.get("sourceRecordId") or "") or None,
+        sourceUpdatedAt=data.get("sourceUpdatedAt") if isinstance(data.get("sourceUpdatedAt"), datetime) else None,
+        importedAt=data.get("importedAt") if isinstance(data.get("importedAt"), datetime) else None,
+        sourceMetadata=data.get("sourceMetadata") if isinstance(data.get("sourceMetadata"), dict) else {},
+        manufacturer=str(data.get("manufacturer") or ""),
+        fieldOverrides=sorted({str(value) for value in data.get("fieldOverrides", []) if isinstance(value, str)}),
+        duplicateReviewStatus=str(data.get("duplicateReviewStatus") or "clear"),
+        duplicateReviewReason=str(data.get("duplicateReviewReason") or "") or None,
+        possibleDuplicateCatalogIds=[str(value) for value in data.get("possibleDuplicateCatalogIds", []) if isinstance(value, str)],
         active=bool(data.get("active", True)),
         createdAt=created_at,
         updatedAt=updated_at,
@@ -215,14 +269,38 @@ def _snapshot_to_audit_log(
     log_id: str,
     data: dict[str, Any],
 ) -> AdminAuditLogResponse:
+    action = str(data.get("action") or "")
+    resource_type = str(data.get("resourceType") or "")
+    resource_id = str(data.get("resourceId") or data.get("targetUid") or "")
+    if is_admin_role_management_audit(data):
+        resource_type = resource_type or "adminMembers"
+    description = str(data.get("description") or "")
+    if not description and is_admin_role_management_audit(data):
+        description = f"{action.replace('_', ' ').lower()} · {resource_id}".strip(" ·")
     return AdminAuditLogResponse(
         logId=log_id,
         actorUid=str(data.get("actorUid") or ""),
-        action=str(data.get("action") or ""),
-        resourceType=str(data.get("resourceType") or ""),
-        resourceId=str(data.get("resourceId") or ""),
+        action=action,
+        resourceType=resource_type,
+        resourceId=resource_id,
         createdAt=_normalize_timestamp(data.get("createdAt")),
+        description=description,
+        result=str(data.get("result") or "success"),
     )
+
+
+def _visible_audit_logs(db: Any, admin: Any) -> list[AdminAuditLogResponse]:
+    snapshots = db.collection(ADMIN_AUDIT_LOGS_COLLECTION).stream()
+    logs = []
+    for snapshot in snapshots:
+        if not getattr(snapshot, "exists", True):
+            continue
+        data = snapshot.to_dict() or {}
+        if not admin.is_super_admin and is_admin_role_management_audit(data):
+            continue
+        logs.append(_snapshot_to_audit_log(snapshot.id, data))
+    logs.sort(key=lambda log: (log.createdAt, log.logId), reverse=True)
+    return logs
 
 
 def _build_audit_log_data(
@@ -237,6 +315,8 @@ def _build_audit_log_data(
         "resourceType": MEDICINE_CATALOG_COLLECTION,
         "resourceId": resource_id,
         "createdAt": created_at,
+        "description": f"{action.replace('_', ' ').title()} · {resource_id}",
+        "result": "success",
     }
 
 
@@ -252,9 +332,13 @@ def _matches_search(
     haystack = " ".join(
         [
             medicine.name,
+            medicine.activeIngredient,
             medicine.strength,
             medicine.dosageForm,
             medicine.source,
+            medicine.sourceSystem,
+            medicine.sourceRecordId or "",
+            medicine.manufacturer,
         ]
     ).casefold()
     return needle in haystack
@@ -278,6 +362,8 @@ def get_admin_profile(
     return AdminMeResponse(
         uid=admin.uid,
         isAdmin=admin.is_admin,
+        role=admin.role or "admin",
+        isSuperAdmin=admin.is_super_admin,
     )
 
 
@@ -302,9 +388,7 @@ def get_admin_summary(
         medicine_snapshots = list(
             db.collection(MEDICINE_CATALOG_COLLECTION).stream()
         )
-        audit_snapshots = list(
-            db.collection(ADMIN_AUDIT_LOGS_COLLECTION).stream()
-        )
+        audit_logs = _visible_audit_logs(db, admin)
     except GoogleAPICallError:
         raise admin_unavailable() from None
 
@@ -319,9 +403,7 @@ def get_admin_summary(
         if data.get("active", True) is True:
             active_medicines += 1
 
-    total_audit_logs = sum(
-        1 for snapshot in audit_snapshots if getattr(snapshot, "exists", True)
-    )
+    total_audit_logs = len(audit_logs)
 
     return AdminSummaryResponse(
         totalMedicines=total_medicines,
@@ -352,6 +434,10 @@ def list_catalog_medicines(
         bool | None,
         Query(),
     ] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100, alias="pageSize")] = 50,
+    source_system: Annotated[str | None, Query(max_length=40, alias="sourceSystem")] = None,
+    review_status: Annotated[str | None, Query(max_length=40, alias="reviewStatus")] = None,
 ):
     """W03: Tìm kiếm và liệt kê danh mục thuốc dùng chung."""
     response.headers["Cache-Control"] = "no-store"
@@ -374,6 +460,10 @@ def list_catalog_medicines(
 
         if active is not None and medicine.active is not active:
             continue
+        if source_system is not None and medicine.sourceSystem != source_system:
+            continue
+        if review_status is not None and medicine.duplicateReviewStatus != review_status:
+            continue
         if not _matches_search(medicine, search):
             continue
 
@@ -381,7 +471,9 @@ def list_catalog_medicines(
 
     items.sort(key=lambda item: (item.name.casefold(), item.catalogId))
 
-    return AdminMedicinesResponse(items=items)
+    total = len(items)
+    start = (page - 1) * page_size
+    return AdminMedicinesResponse(items=items[start : start + page_size], total=total, page=page, pageSize=page_size)
 
 
 # ============================================================
@@ -408,9 +500,20 @@ def create_catalog_medicine(
 
     medicine_data = {
         "name": payload.name,
+        "activeIngredient": payload.activeIngredient,
         "strength": payload.strength,
         "dosageForm": payload.dosageForm,
         "source": payload.source,
+        "sourceSystem": "manual",
+        "sourceRecordId": None,
+        "sourceUpdatedAt": None,
+        "importedAt": None,
+        "sourceMetadata": {},
+        "manufacturer": payload.manufacturer,
+        "fieldOverrides": [],
+        "duplicateReviewStatus": "clear",
+        "duplicateReviewReason": None,
+        "possibleDuplicateCatalogIds": [],
         "active": True,
         "createdAt": now,
         "updatedAt": now,
@@ -486,10 +589,18 @@ def update_catalog_medicine(
                 "updatedAt": now,
                 "updatedByUid": admin.uid,
             }
-            for field_name in ("name", "strength", "dosageForm", "source", "active"):
+            overridden_fields = set(current_data.get("fieldOverrides") or [])
+            for field_name in ("name", "activeIngredient", "strength", "dosageForm", "source", "manufacturer", "active"):
                 field_value = getattr(payload, field_name)
                 if field_value is not None:
                     updates[field_name] = field_value
+                    current_value = current_data.get(
+                        field_name,
+                        True if field_name == "active" else "",
+                    )
+                    if current_value != field_value:
+                        overridden_fields.add(field_name)
+            updates["fieldOverrides"] = sorted(overridden_fields)
 
             merged_data = {**current_data, **updates}
             transaction.update(medicine_ref, updates)
@@ -552,8 +663,11 @@ def hide_catalog_medicine(
                 )
 
             current_data = snapshot.to_dict() or {}
+            overridden_fields = set(current_data.get("fieldOverrides") or [])
+            overridden_fields.add("active")
             updates = {
                 "active": False,
+                "fieldOverrides": sorted(overridden_fields),
                 "updatedAt": now,
                 "updatedByUid": admin.uid,
             }
@@ -596,27 +710,23 @@ def list_admin_audit_logs(
         int,
         Query(ge=1, le=200),
     ] = 50,
+    offset: Annotated[int, Query(ge=0, le=100000)] = 0,
 ):
     """W07: Lấy danh sách nhật ký thao tác của quản trị viên."""
     response.headers["Cache-Control"] = "no-store"
 
     try:
         db = get_firestore_client()
-        snapshots = list(
-            db.collection(ADMIN_AUDIT_LOGS_COLLECTION).stream()
-        )
+        logs = _visible_audit_logs(db, admin)
     except GoogleAPICallError:
         raise admin_unavailable() from None
 
-    logs = [
-        _snapshot_to_audit_log(snapshot.id, snapshot.to_dict() or {})
-        for snapshot in snapshots
-        if getattr(snapshot, "exists", True)
-    ]
-
-    logs.sort(key=lambda log: (log.createdAt, log.logId), reverse=True)
-
-    return AdminAuditLogsResponse(items=logs[:limit])
+    return AdminAuditLogsResponse(
+        items=logs[offset : offset + limit],
+        total=len(logs),
+        limit=limit,
+        offset=offset,
+    )
 
 
 # ============================================================
@@ -635,6 +745,9 @@ class UserListItemResponse(BaseModel):
     createdAt: datetime | None = None
     lastSignInAt: datetime | None = None
     isAdmin: bool
+    role: str = "user"
+    status: str = "active"
+    adminStatus: str | None = None
 
 
 class UsersListResponse(BaseModel):
@@ -649,32 +762,68 @@ class UserStatusUpdateInput(BaseModel):
     disabled: bool
 
 
-def _user_record_to_response(user_record: Any) -> UserListItemResponse:
+def _clean_profile_name(value: Any) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
+
+
+def _resolve_user_display_name(profile: dict[str, Any], auth_display_name: Any) -> str | None:
+    # `displayName` is the canonical field written by the Android profile
+    # repository; older/imported profiles may use fullName or name.
+    for field_name in ("displayName", "fullName", "name"):
+        candidate = _clean_profile_name(profile.get(field_name))
+        if candidate:
+            return candidate
+
+    first_name = _clean_profile_name(profile.get("firstName"))
+    last_name = _clean_profile_name(profile.get("lastName"))
+    combined = " ".join(part for part in (first_name, last_name) if part)
+    if combined:
+        return combined
+
+    return _clean_profile_name(auth_display_name)
+
+
+def _user_record_to_response(user_record: Any, db: Any | None = None) -> UserListItemResponse:
     meta = getattr(user_record, "metadata", None)
     created_at = None
     last_sign_in_at = None
     if meta:
-        if getattr(meta, "creation_timestamp", None):
-            created_at = datetime.fromtimestamp(
-                meta.creation_timestamp / 1000.0, tz=timezone.utc
-            )
-        if getattr(meta, "last_sign_in_timestamp", None):
-            last_sign_in_at = datetime.fromtimestamp(
-                meta.last_sign_in_timestamp / 1000.0, tz=timezone.utc
-            )
+        created_raw = getattr(meta, "creation_timestamp", None) or getattr(meta, "creation_time", None)
+        if created_raw is not None:
+            created_at = _normalize_timestamp(created_raw)
+        last_sign_in_raw = getattr(meta, "last_sign_in_timestamp", None) or getattr(meta, "last_sign_in_time", None)
+        if last_sign_in_raw is not None:
+            last_sign_in_at = _normalize_timestamp(last_sign_in_raw)
 
-    claims = getattr(user_record, "custom_claims", None) or {}
-    is_admin = claims.get("admin") is True
+    db = db or get_firestore_client()
+    profile_snapshot = db.collection("users").document(user_record.uid).get()
+    profile_data = profile_snapshot.to_dict() if profile_snapshot.exists else {}
+    if not isinstance(profile_data, dict):
+        profile_data = {}
+
+    roster = db.collection("adminMembers").document(user_record.uid).get()
+    roster_data = roster.to_dict() if roster.exists else None
+    role = roster_data.get("role") if roster_data and roster_data.get("role") in {"admin", "super_admin"} else "user"
+    admin_status = roster_data.get("status") if role != "user" and roster_data.get("status") in {"active", "inactive"} else None
+    is_admin = role in {"admin", "super_admin"} and admin_status == "active"
 
     return UserListItemResponse(
         uid=user_record.uid,
         email=user_record.email,
-        displayName=user_record.display_name,
+        displayName=_resolve_user_display_name(
+            profile_data,
+            getattr(user_record, "display_name", None),
+        ),
         disabled=bool(user_record.disabled),
         emailVerified=bool(user_record.email_verified),
         createdAt=created_at,
         lastSignInAt=last_sign_in_at,
         isAdmin=is_admin,
+        role=role,
+        status="inactive" if bool(user_record.disabled) else "active",
+        adminStatus=admin_status,
     )
 
 
@@ -698,10 +847,11 @@ def list_users(
     response.headers["Cache-Control"] = "no-store"
 
     try:
+        db = get_firestore_client()
         page = firebase_auth.list_users()
         users = []
         for user_record in page.users:
-            item = _user_record_to_response(user_record)
+            item = _user_record_to_response(user_record, db)
             if disabled is not None and item.disabled is not disabled:
                 continue
             if search:
@@ -741,7 +891,7 @@ def get_user_detail(
 
     try:
         user_record = firebase_auth.get_user(uid)
-        return _user_record_to_response(user_record)
+        return _user_record_to_response(user_record, get_firestore_client())
     except firebase_auth.UserNotFoundError:
         raise admin_error(
             "user_not_found",
@@ -766,17 +916,24 @@ def update_user_status(
     """W08: Cập nhật trạng thái Active/Inactive (disabled) của người dùng và ghi audit log."""
     response.headers["Cache-Control"] = "no-store"
 
-    if admin.uid == uid and payload.disabled:
+    try:
+        target_roster = get_firestore_client().collection("adminMembers").document(uid).get()
+        target_data = target_roster.to_dict() if target_roster.exists else None
+    except Exception:
+        raise admin_unavailable() from None
+    protected_super_admin = (
+        uid == (get_settings().super_admin_uid or "").strip()
+        or (target_data or {}).get("role") == "super_admin"
+    )
+    if payload.disabled and (admin.uid == uid or protected_super_admin):
         raise admin_error(
-            "self_disable_forbidden",
-            "Không thể tự vô hiệu hóa tài khoản quản trị của chính mình.",
+            "protected_admin_disable_forbidden",
+            "Không thể vô hiệu hóa tài khoản Super Admin hoặc chính tài khoản quản trị đang đăng nhập.",
             400,
         )
 
     try:
-        user_record = firebase_auth.update_user(uid, disabled=payload.disabled)
-        updated_item = _user_record_to_response(user_record)
-
+        db = get_firestore_client()
         log_id = uuid4().hex
         now = now_utc()
         audit_data = {
@@ -785,13 +942,33 @@ def update_user_status(
             "resourceType": "users",
             "resourceId": uid,
             "createdAt": now,
+            "description": f"Update user status · {uid}",
+            "result": "pending",
+            "auditStatus": "pending",
         }
-
-        db = get_firestore_client()
         audit_ref = db.collection(ADMIN_AUDIT_LOGS_COLLECTION).document(log_id)
         audit_ref.set(audit_data)
 
-        return updated_item
+        try:
+            user_record = firebase_auth.update_user(uid, disabled=payload.disabled)
+        except Exception:
+            try:
+                audit_ref.update({"result": "failed", "auditStatus": "recorded"})
+            except Exception as audit_error:
+                logger.error("User status failure audit update failed: %s", type(audit_error).__name__)
+            raise
+
+        try:
+            audit_ref.update({"result": "success", "auditStatus": "recorded"})
+        except Exception as audit_error:
+            logger.error("User status success audit update failed: %s", type(audit_error).__name__)
+            raise admin_error(
+                "audit_completion_pending",
+                "User status was updated, but its audit result is still pending.",
+                503,
+            ) from None
+
+        return _user_record_to_response(user_record, db)
     except firebase_auth.UserNotFoundError:
         raise admin_error(
             "user_not_found",

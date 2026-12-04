@@ -80,6 +80,9 @@ class MedicineInput(BaseModel):
         default=None,
         max_length=140000,
     )
+    catalogId: str | None = Field(default=None, max_length=160)
+    sourceSystem: str | None = Field(default=None, max_length=40)
+    sourceRecordId: str | None = Field(default=None, max_length=160)
 
     @field_validator(
         "medicineName",
@@ -219,6 +222,9 @@ def medicine_from_snapshot(snapshot):
         "imageUrl": data.get(
             "imageUrl"
         ),
+        "catalogId": data.get("catalogId"),
+        "sourceSystem": data.get("sourceSystem"),
+        "sourceRecordId": data.get("sourceRecordId"),
         "version": data.get("version", 1),
         "createdAt": data.get(
             "createdAt"
@@ -373,6 +379,11 @@ def create_medicine(
 
     # Dấu vân tay để phát hiện cùng khóa nhưng khác nội dung.
     fields = body.model_dump()
+    # Keep legacy idempotency fingerprints stable when older clients omit
+    # catalog-reference fields introduced after their original request.
+    for reference_field in ("catalogId", "sourceSystem", "sourceRecordId"):
+        if fields.get(reference_field) is None:
+            fields.pop(reference_field, None)
     payload_digest = medicine_payload_digest(
         fields
     )
@@ -603,6 +614,11 @@ def update_medicine(
         fields = body.model_dump(
             exclude={"expectedVersion"}
         )
+        response_fields = dict(fields)
+        for reference_field in ("catalogId", "sourceSystem", "sourceRecordId"):
+            if reference_field not in body.model_fields_set:
+                fields.pop(reference_field, None)
+                response_fields[reference_field] = previous.get(reference_field)
 
         fields.update({
             "updatedAt": now,
@@ -616,9 +632,7 @@ def update_medicine(
 
         return MedicineResponse(
             medicineId=medicine_id,
-            **body.model_dump(
-                exclude={"expectedVersion"}
-            ),
+            **response_fields,
             createdAt=previous.get("createdAt"),
             updatedAt=now,
             version=new_version,

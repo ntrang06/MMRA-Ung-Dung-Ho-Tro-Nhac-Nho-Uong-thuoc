@@ -8,9 +8,11 @@ from typing import Any
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.api.deps import AuthenticatedUser
+from app.api.v1.shared import get_firestore_client
+from app.services.medicine_catalog import SOURCE_ID_PREFIXES, SOURCE_LABELS
 
 logger = logging.getLogger(__name__)
 
@@ -129,6 +131,10 @@ class MedicineCandidate(BaseModel):
     active_ingredient: str = ""
     manufacturer: str = ""
     source: str = ""
+    catalogId: str | None = None
+    sourceSystem: str | None = None
+    sourceRecordId: str | None = None
+    sourceMetadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class MedicineLookupResponse(BaseModel):
@@ -498,6 +504,57 @@ def _format_fda_ingredient_strength(raw: str, dosage_form: str) -> str:
     return normalize_strength_display(cleaned)
 
 
+def search_shared_catalog(query: str) -> list[MedicineCandidate]:
+    folded_query = fold_text(query)
+    if not folded_query:
+        return []
+
+    snapshots = get_firestore_client().collection("medicineCatalog").stream()
+    matches: list[MedicineCandidate] = []
+    for snapshot in snapshots:
+        if not getattr(snapshot, "exists", True):
+            continue
+        data = snapshot.to_dict() or {}
+        if data.get("active", True) is not True:
+            continue
+
+        name = text_value(data.get("name"))
+        active_ingredient = text_value(data.get("activeIngredient"))
+        source_system = text_value(data.get("sourceSystem")) or "manual"
+        source_record_id = text_value(data.get("sourceRecordId"))
+        searchable = " ".join((name, active_ingredient, source_record_id))
+        if folded_query not in fold_text(searchable):
+            continue
+        if not name:
+            continue
+
+        source_prefix = SOURCE_ID_PREFIXES.get(source_system, "CATALOG")
+        candidate_id = (
+            f"{source_prefix}:{source_record_id}"
+            if source_record_id
+            else f"CATALOG:{snapshot.id}"
+        )
+        source_label = text_value(data.get("source")) or SOURCE_LABELS.get(source_system, "Danh mục dùng chung")
+        matches.append(
+            MedicineCandidate(
+                id=candidate_id,
+                name=name,
+                strength=text_value(data.get("strength")),
+                dosage_form=text_value(data.get("dosageForm")),
+                registration_number=source_record_id,
+                active_ingredient=active_ingredient,
+                manufacturer=text_value(data.get("manufacturer")),
+                source=source_label,
+                catalogId=str(data.get("catalogId") or snapshot.id),
+                sourceSystem=source_system,
+                sourceRecordId=source_record_id or None,
+                sourceMetadata=data.get("sourceMetadata") if isinstance(data.get("sourceMetadata"), dict) else {},
+            )
+        )
+
+    return rank_candidates(deduplicate_candidates(matches), query)[:MAX_RESULTS_PER_SOURCE]
+
+
 async def search_usa(
     client: httpx.AsyncClient,
     query: str,
@@ -832,10 +889,24 @@ def deduplicate_candidates(
     """Khử trùng lặp bản ghi cùng nguồn nhưng khác mã đóng gói NDC/DIN, giữ hàm lượng khác nhau."""
     by_id: dict[str, MedicineCandidate] = {}
     for item in items:
-        if item.id not in by_id or _completeness_score(item) > _completeness_score(
-            by_id[item.id]
-        ):
+        if item.id not in by_id:
             by_id[item.id] = item
+            continue
+        previous = by_id[item.id]
+        preferred = item if _completeness_score(item) > _completeness_score(previous) else previous
+        if preferred.catalogId is None:
+            catalog_id = item.catalogId or previous.catalogId
+            if catalog_id:
+                preferred = preferred.model_copy(update={"catalogId": catalog_id})
+        if preferred.sourceRecordId is None:
+            source_record_id = item.sourceRecordId or previous.sourceRecordId
+            if source_record_id:
+                preferred = preferred.model_copy(update={"sourceRecordId": source_record_id})
+        if preferred.sourceSystem is None:
+            source_system = item.sourceSystem or previous.sourceSystem
+            if source_system:
+                preferred = preferred.model_copy(update={"sourceSystem": source_system})
+        by_id[item.id] = preferred
 
     best_by_signature: dict[tuple[str, str, str, str, str], MedicineCandidate] = {}
     order: list[tuple[str, str, str, str, str]] = []
@@ -916,39 +987,53 @@ async def lookup_medicines(
         )
 
     cache_key = fold_text(query) or query.casefold()
-    cached_items = _lookup_cache.get(cache_key)
-    if isinstance(cached_items, list):
-        return MedicineLookupResponse(items=cached_items)
-
     async def run_source(coro):
         return await asyncio.wait_for(coro, timeout=SOURCE_TIMEOUT_SECONDS)
 
-    async with httpx.AsyncClient(
-        timeout=httpx.Timeout(SOURCE_TIMEOUT_SECONDS, connect=4.0),
-        follow_redirects=False,
-    ) as client:
-        results = await asyncio.gather(
-            run_source(search_vietnam(client, query)),
-            run_source(search_usa(client, query)),
-            run_source(search_canada(client, query)),
-            return_exceptions=True,
+    catalog_error: Exception | None = None
+    try:
+        catalog_items = await asyncio.wait_for(
+            asyncio.to_thread(search_shared_catalog, query),
+            timeout=SOURCE_TIMEOUT_SECONDS,
         )
+    except Exception as error:
+        catalog_error = error
+        catalog_items = []
+        logger.warning("Shared medicine catalog unavailable: %s", type(error).__name__)
 
-    items: list[MedicineCandidate] = []
+    external_items: list[MedicineCandidate] = []
     failed_sources = 0
+    cached_external = _lookup_cache.get(cache_key)
+    if len(catalog_items) < MAX_RESULTS_PER_SOURCE:
+        if isinstance(cached_external, list):
+            external_items = cached_external
+        else:
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(SOURCE_TIMEOUT_SECONDS, connect=4.0),
+                follow_redirects=False,
+            ) as client:
+                results = await asyncio.gather(
+                    run_source(search_vietnam(client, query)),
+                    run_source(search_usa(client, query)),
+                    run_source(search_canada(client, query)),
+                    return_exceptions=True,
+                )
 
-    for source_result in results:
-        if isinstance(source_result, BaseException):
-            failed_sources += 1
-            logger.warning(
-                "Medicine lookup source unavailable: %s",
-                type(source_result).__name__,
-            )
-            continue
+            for source_result in results:
+                if isinstance(source_result, BaseException):
+                    failed_sources += 1
+                    logger.warning(
+                        "Medicine lookup source unavailable: %s",
+                        type(source_result).__name__,
+                    )
+                    continue
+                external_items.extend(source_result)
 
-        items.extend(source_result)
+            external_items = deduplicate_candidates(external_items)
+            if failed_sources == 0 or external_items:
+                _lookup_cache.set(cache_key, external_items)
 
-    if failed_sources == len(results):
+    if failed_sources == 3 and not catalog_items and not isinstance(cached_external, list):
         raise HTTPException(
             status_code=503,
             detail=(
@@ -957,10 +1042,13 @@ async def lookup_medicines(
             ),
         )
 
-    unique = rank_candidates(deduplicate_candidates(items), query)
+    if catalog_error is not None and failed_sources == 3 and not external_items:
+        raise HTTPException(
+            status_code=503,
+            detail="Medicine lookup sources are temporarily unavailable.",
+        )
+
+    unique = rank_candidates(deduplicate_candidates([*catalog_items, *external_items]), query)
 
     # Chỉ lưu cache khi toàn bộ nguồn ổn định hoặc đã tìm thấy dữ liệu hợp lệ
-    if failed_sources == 0 or unique:
-        _lookup_cache.set(cache_key, unique)
-
     return MedicineLookupResponse(items=unique)
