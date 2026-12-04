@@ -1,3 +1,4 @@
+
 package com.example.project_lttbd.ui.components
 
 import androidx.compose.animation.core.LinearEasing
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,8 +28,13 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+import com.example.project_lttbd.data.model.AppearancePreferences
+
 @Composable
 private fun loadingBrush(): Brush {
+    val isDark =
+        AppearancePreferences.isDarkModeEnabled
+
     val transition = rememberInfiniteTransition(
         label = "medicineLoading"
     )
@@ -45,11 +52,23 @@ private fun loadingBrush(): Brush {
         label = "loadingHighlight"
     )
 
+    val baseColor = if (isDark) {
+        Color(0xFF344A3E)
+    } else {
+        Color(0xFFE1E7E5)
+    }
+
+    val highlightColor = if (isDark) {
+        Color(0xFF456254)
+    } else {
+        Color(0xFFF2F5F4)
+    }
+
     return Brush.linearGradient(
         colors = listOf(
-            Color(0xFFE1E7E5),
-            Color(0xFFF2F5F4),
-            Color(0xFFE1E7E5)
+            baseColor,
+            highlightColor,
+            baseColor
         ),
         start = Offset(offset, 0f),
         end = Offset(offset + 480f, 240f)
@@ -76,18 +95,21 @@ private fun SkeletonBlock(
 private fun SkeletonCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = Color.White,
+        color = colors.surface,
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(
             1.dp,
-            Color(0xFFD7E2DF)
+            colors.outlineVariant
         )
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement =
+                Arrangement.spacedBy(16.dp),
             content = content
         )
     }
@@ -99,7 +121,8 @@ private fun MedicineCardPlaceholder(
 ) {
     SkeletonCard {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement =
+                Arrangement.spacedBy(12.dp)
         ) {
             SkeletonBlock(
                 brush = brush,
@@ -109,23 +132,24 @@ private fun MedicineCardPlaceholder(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement =
+                    Arrangement.spacedBy(10.dp)
             ) {
                 SkeletonBlock(
-                    brush,
-                    Modifier.fillMaxWidth(0.8f),
+                    brush = brush,
+                    modifier = Modifier.fillMaxWidth(0.8f),
                     height = 20.dp
                 )
 
                 SkeletonBlock(
-                    brush,
-                    Modifier.fillMaxWidth(0.6f),
+                    brush = brush,
+                    modifier = Modifier.fillMaxWidth(0.6f),
                     height = 14.dp
                 )
 
                 SkeletonBlock(
-                    brush,
-                    Modifier.fillMaxWidth(0.9f),
+                    brush = brush,
+                    modifier = Modifier.fillMaxWidth(0.9f),
                     height = 14.dp
                 )
             }
@@ -149,27 +173,30 @@ fun MedicineListSkeleton(
                 progressBarRangeInfo =
                     ProgressBarRangeInfo.Indeterminate
             },
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement =
+            Arrangement.spacedBy(12.dp)
     ) {
         SkeletonBlock(
-            brush,
-            Modifier.fillMaxWidth(),
+            brush = brush,
+            modifier = Modifier.fillMaxWidth(),
             height = 52.dp
         )
 
         SkeletonBlock(
-            brush,
-            Modifier.width(90.dp),
+            brush = brush,
+            modifier = Modifier.width(90.dp),
             height = 22.dp
         )
 
         repeat(3) {
-            MedicineCardPlaceholder(brush)
+            MedicineCardPlaceholder(
+                brush = brush
+            )
         }
 
         SkeletonBlock(
-            brush,
-            Modifier.fillMaxWidth(),
+            brush = brush,
+            modifier = Modifier.fillMaxWidth(),
             height = 54.dp
         )
     }
@@ -200,12 +227,13 @@ private fun FormSkeleton(
     isSchedule: Boolean,
     modifier: Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
     val brush = loadingBrush()
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFFF7FAF9))
+            .background(colors.background)
             .verticalScroll(rememberScrollState())
             .padding(20.dp)
             .clearAndSetSemantics {
@@ -218,39 +246,45 @@ private fun FormSkeleton(
                 progressBarRangeInfo =
                     ProgressBarRangeInfo.Indeterminate
             },
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement =
+            Arrangement.spacedBy(16.dp)
     ) {
         SkeletonBlock(
-            brush,
-            Modifier.fillMaxWidth(0.7f),
+            brush = brush,
+            modifier = Modifier.fillMaxWidth(0.7f),
             height = 26.dp
         )
 
         SkeletonBlock(
-            brush,
-            Modifier.fillMaxWidth(0.45f),
+            brush = brush,
+            modifier = Modifier.fillMaxWidth(0.45f),
             height = 14.dp
         )
 
-        MedicineCardPlaceholder(brush)
+        MedicineCardPlaceholder(
+            brush = brush
+        )
 
         if (isSchedule) {
             repeat(2) { group ->
                 SkeletonCard {
                     SkeletonBlock(
-                        brush,
-                        Modifier.fillMaxWidth(0.65f),
+                        brush = brush,
+                        modifier =
+                            Modifier.fillMaxWidth(0.65f),
                         height = 20.dp
                     )
 
-                    repeat(if (group == 0) 4 else 3) {
+                    repeat(
+                        if (group == 0) 4 else 3
+                    ) {
                         Row(
                             horizontalArrangement =
                                 Arrangement.spacedBy(12.dp)
                         ) {
                             SkeletonBlock(
-                                brush,
-                                Modifier.width(32.dp),
+                                brush = brush,
+                                modifier = Modifier.width(32.dp),
                                 height = 36.dp
                             )
 
@@ -260,14 +294,16 @@ private fun FormSkeleton(
                                     Arrangement.spacedBy(8.dp)
                             ) {
                                 SkeletonBlock(
-                                    brush,
-                                    Modifier.fillMaxWidth(0.45f),
+                                    brush = brush,
+                                    modifier =
+                                        Modifier.fillMaxWidth(0.45f),
                                     height = 12.dp
                                 )
 
                                 SkeletonBlock(
-                                    brush,
-                                    Modifier.fillMaxWidth(0.8f),
+                                    brush = brush,
+                                    modifier =
+                                        Modifier.fillMaxWidth(0.8f),
                                     height = 16.dp
                                 )
                             }
@@ -279,14 +315,14 @@ private fun FormSkeleton(
             SkeletonCard {
                 repeat(4) {
                     SkeletonBlock(
-                        brush,
-                        Modifier.fillMaxWidth(0.35f),
+                        brush = brush,
+                        modifier = Modifier.fillMaxWidth(0.35f),
                         height = 14.dp
                     )
 
                     SkeletonBlock(
-                        brush,
-                        Modifier.fillMaxWidth(),
+                        brush = brush,
+                        modifier = Modifier.fillMaxWidth(),
                         height = 48.dp
                     )
                 }
@@ -294,8 +330,8 @@ private fun FormSkeleton(
         }
 
         SkeletonBlock(
-            brush,
-            Modifier.fillMaxWidth(),
+            brush = brush,
+            modifier = Modifier.fillMaxWidth(),
             height = 54.dp
         )
     }

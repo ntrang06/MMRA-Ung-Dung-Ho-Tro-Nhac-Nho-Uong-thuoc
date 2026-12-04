@@ -298,7 +298,7 @@ fun HomeScreen(
         onRefresh = refresh,
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFFF7FAF9))
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(
             modifier = Modifier
@@ -384,10 +384,10 @@ fun HomeScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(18.dp),
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(
                                     1.dp,
-                                    Color(0xFFD7E2DF)
+                                    MaterialTheme.colorScheme.outlineVariant
                                 )
                             ) {
                                 Text(
@@ -595,8 +595,15 @@ private fun homeCountdownText(
     return "$prefix $duration"
 }
 
+
 @Composable
 private fun HomeLoadingSkeleton() {
+    val colors = MaterialTheme.colorScheme
+
+    val isDark =
+        com.example.project_lttbd.data.model
+            .AppearancePreferences.isDarkModeEnabled
+
     val transition = rememberInfiniteTransition(
         label = "homeLoading"
     )
@@ -614,11 +621,23 @@ private fun HomeLoadingSkeleton() {
         label = "homeHighlight"
     )
 
+    val shimmerDark = if (isDark) {
+        Color(0xFF344A3E)
+    } else {
+        Color(0xFFE1E7E5)
+    }
+
+    val shimmerLight = if (isDark) {
+        Color(0xFF456254)
+    } else {
+        Color(0xFFF2F5F4)
+    }
+
     val brush = Brush.linearGradient(
         colors = listOf(
-            Color(0xFFE1E7E5),
-            Color(0xFFF2F5F4),
-            Color(0xFFE1E7E5)
+            shimmerDark,
+            shimmerLight,
+            shimmerDark
         ),
         start = Offset(offset, 0f),
         end = Offset(offset + 480f, 240f)
@@ -628,33 +647,37 @@ private fun HomeLoadingSkeleton() {
         modifier = Modifier
             .fillMaxWidth()
             .clearAndSetSemantics {
-                contentDescription = "Đang tải liều thuốc hôm nay"
+                contentDescription =
+                    "Đang tải liều thuốc hôm nay"
+
                 progressBarRangeInfo =
                     ProgressBarRangeInfo.Indeterminate
             },
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement =
+            Arrangement.spacedBy(14.dp)
     ) {
         repeat(3) { index ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                color = Color.White,
+                color = colors.surface,
                 border = BorderStroke(
-                    1.dp,
-                    Color(0xFFD7E2DF)
+                    width = 1.dp,
+                    color = colors.outlineVariant
                 )
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement =
+                        Arrangement.spacedBy(14.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(0.55f)
                             .height(20.dp)
                             .background(
-                                brush,
-                                RoundedCornerShape(8.dp)
+                                brush = brush,
+                                shape = RoundedCornerShape(8.dp)
                             )
                     )
 
@@ -663,11 +686,15 @@ private fun HomeLoadingSkeleton() {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(
-                                    if (index == 2) 38.dp else 24.dp
+                                    if (index == 2) {
+                                        38.dp
+                                    } else {
+                                        24.dp
+                                    }
                                 )
                                 .background(
-                                    brush,
-                                    RoundedCornerShape(8.dp)
+                                    brush = brush,
+                                    shape = RoundedCornerShape(8.dp)
                                 )
                         )
                     }

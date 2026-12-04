@@ -1,15 +1,9 @@
+
 package com.example.project_lttbd.ui.screens.schedule
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -23,8 +17,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+import com.example.project_lttbd.data.model.AppearancePreferences
 import com.example.project_lttbd.data.remote.dto.DoseResponseDto
 import com.example.project_lttbd.data.remote.dto.DoseStatusDto
 import com.example.project_lttbd.data.remote.dto.DoseUnitDto
@@ -97,8 +94,8 @@ data class ScheduleDoseUiModel(
 )
 
 /**
- * Trạng thái đã uống, bỏ qua, bỏ lỡ và hủy lấy từ máy chủ.
- * Liều PENDING đã đến giờ chỉ đổi nhãn hiển thị thành chờ xác nhận.
+ * Chuyển dữ liệu liều thuốc từ API sang giao diện.
+ * Không thay đổi trạng thái đã lưu trên máy chủ.
  */
 internal fun DoseResponseDto.toScheduleDoseUiModel(
     nowMillis: Long = System.currentTimeMillis()
@@ -171,13 +168,16 @@ internal fun DoseResponseDto.toScheduleDoseUiModel(
 
         DoseStatusDto.PENDING -> {
             val scheduledMillis =
-                MedicationReminderSync.parseIsoToMillis(scheduledAt)
+                MedicationReminderSync.parseIsoToMillis(
+                    scheduledAt
+                )
 
             when {
                 !nextReminderAt.isNullOrBlank() ->
                     ScheduleDoseStatus.SNOOZED
 
-                scheduledMillis > 0L && scheduledMillis <= nowMillis ->
+                scheduledMillis > 0L &&
+                        scheduledMillis <= nowMillis ->
                     ScheduleDoseStatus.UNCONFIRMED
 
                 else ->
@@ -203,10 +203,57 @@ fun ScheduleDoseCard(
     onClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
+    val isDark = AppearancePreferences.isDarkModeEnabled
     val status = dose.status
 
-    val highlighted = status == ScheduleDoseStatus.OVERDUE ||
-            status == ScheduleDoseStatus.MISSED
+    val highlighted =
+        status == ScheduleDoseStatus.OVERDUE ||
+                status == ScheduleDoseStatus.MISSED
+
+    val statusForeground = if (isDark) {
+        when (status) {
+            ScheduleDoseStatus.TAKEN ->
+                Color(0xFF91D8AC)
+
+            ScheduleDoseStatus.PENDING,
+            ScheduleDoseStatus.UNCONFIRMED,
+            ScheduleDoseStatus.SNOOZED ->
+                Color(0xFFFFD18A)
+
+            ScheduleDoseStatus.OVERDUE,
+            ScheduleDoseStatus.SKIPPED,
+            ScheduleDoseStatus.MISSED ->
+                Color(0xFFFFB4AB)
+
+            ScheduleDoseStatus.CANCELLED ->
+                colors.onSurfaceVariant
+        }
+    } else {
+        status.foreground
+    }
+
+    val statusBackground = if (isDark) {
+        when (status) {
+            ScheduleDoseStatus.TAKEN ->
+                Color(0xFF294D39)
+
+            ScheduleDoseStatus.PENDING,
+            ScheduleDoseStatus.UNCONFIRMED,
+            ScheduleDoseStatus.SNOOZED ->
+                Color(0xFF51432B)
+
+            ScheduleDoseStatus.OVERDUE,
+            ScheduleDoseStatus.SKIPPED,
+            ScheduleDoseStatus.MISSED ->
+                Color(0xFF583630)
+
+            ScheduleDoseStatus.CANCELLED ->
+                colors.surfaceVariant
+        }
+    } else {
+        status.background
+    }
 
     Surface(
         onClick = {
@@ -214,13 +261,13 @@ fun ScheduleDoseCard(
         },
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = Color.White,
+        color = colors.surface,
         border = BorderStroke(
             width = 1.dp,
             color = if (highlighted) {
-                status.foreground
+                statusForeground.copy(alpha = 0.8f)
             } else {
-                Color(0xFFD7E2DF)
+                colors.outlineVariant
             }
         )
     ) {
@@ -228,83 +275,105 @@ fun ScheduleDoseCard(
             modifier = Modifier
                 .heightIn(min = 96.dp)
                 .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement =
+                Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = status.background
+                color = statusBackground
             ) {
                 Column(
                     modifier = Modifier
                         .size(60.dp)
                         .padding(4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(
-                        2.dp,
-                        Alignment.CenterVertically
-                    )
+                    horizontalAlignment =
+                        Alignment.CenterHorizontally,
+                    verticalArrangement =
+                        Arrangement.spacedBy(
+                            2.dp,
+                            Alignment.CenterVertically
+                        )
                 ) {
                     ScheduleStatusIcon(
                         status = status,
+                        color = statusForeground,
                         modifier = Modifier.size(18.dp)
                     )
 
                     Text(
                         text = dose.time,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = 15.sp,
-                            lineHeight = 19.sp,
-                            letterSpacing = 0.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = status.foreground
+                        style = MaterialTheme
+                            .typography
+                            .labelLarge
+                            .copy(
+                                fontSize = 15.sp,
+                                lineHeight = 19.sp,
+                                letterSpacing = 0.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                        color = statusForeground,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement =
+                    Arrangement.spacedBy(3.dp)
             ) {
                 Text(
                     text = dose.medicineName,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
-                        letterSpacing = 0.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = Color(0xFF102A2A)
+                    style = MaterialTheme
+                        .typography
+                        .titleSmall
+                        .copy(
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            letterSpacing = 0.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                    color = colors.onSurface,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 Text(
                     text = dose.quantityText,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 17.sp,
-                        letterSpacing = 0.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = Color(0xFF526565)
+                    style = MaterialTheme
+                        .typography
+                        .bodySmall
+                        .copy(
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            letterSpacing = 0.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                    color = colors.onSurfaceVariant
                 )
 
                 if (dose.instruction.isNotBlank()) {
                     Text(
                         text = dose.instruction,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp,
-                            letterSpacing = 0.sp
-                        ),
-                        color = Color(0xFF526565)
+                        style = MaterialTheme
+                            .typography
+                            .bodySmall
+                            .copy(
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                letterSpacing = 0.sp
+                            ),
+                        color = colors.onSurfaceVariant,
+                        maxLines = 3
                     )
                 }
             }
 
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = status.background
+                color = statusBackground
             ) {
                 Text(
                     text = status.label,
@@ -312,13 +381,17 @@ fun ScheduleDoseCard(
                         horizontal = 7.dp,
                         vertical = 5.dp
                     ),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 9.sp,
-                        lineHeight = 12.sp,
-                        letterSpacing = 0.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = status.foreground
+                    style = MaterialTheme
+                        .typography
+                        .labelSmall
+                        .copy(
+                            fontSize = 9.sp,
+                            lineHeight = 12.sp,
+                            letterSpacing = 0.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                    color = statusForeground,
+                    maxLines = 3
                 )
             }
 
@@ -328,7 +401,7 @@ fun ScheduleDoseCard(
                 Text(
                     text = "›",
                     fontSize = 24.sp,
-                    color = Color(0xFF526565)
+                    color = colors.onSurfaceVariant
                 )
             }
         }
@@ -338,10 +411,10 @@ fun ScheduleDoseCard(
 @Composable
 private fun ScheduleStatusIcon(
     status: ScheduleDoseStatus,
+    color: Color,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier) {
-        val color = status.foreground
         val stroke = 1.8.dp.toPx()
 
         fun line(
@@ -395,15 +468,17 @@ private fun ScheduleStatusIcon(
                 }
 
                 drawPath(
-                    triangle,
-                    color,
-                    style = Stroke(width = 1.5.dp.toPx())
+                    path = triangle,
+                    color = color,
+                    style = Stroke(
+                        width = 1.5.dp.toPx()
+                    )
                 )
 
                 line(0.5f, 0.38f, 0.5f, 0.54f)
 
                 drawCircle(
-                    color,
+                    color = color,
                     radius = 0.9.dp.toPx(),
                     center = Offset(
                         size.width * 0.5f,
@@ -420,7 +495,7 @@ private fun ScheduleStatusIcon(
             ScheduleDoseStatus.UNCONFIRMED,
             ScheduleDoseStatus.SNOOZED -> {
                 drawCircle(
-                    color,
+                    color = color,
                     radius = size.minDimension * 0.34f,
                     style = Stroke(width = stroke)
                 )

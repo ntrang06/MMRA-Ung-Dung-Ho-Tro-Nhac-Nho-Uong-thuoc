@@ -57,6 +57,9 @@ class AcceptInvitationRequest(BaseModel):
     )
 
 
+    shareMedicineDetails: bool = False
+
+
 class InvitationResponse(BaseModel):
     invitationId: str
     code: str
@@ -555,6 +558,7 @@ def accept_invitation(
                 "caregiverUid": caregiver_uid,
                 "status": "active",
                 "permissions": permissions.model_dump(),
+                "shareMedicineDetails": payload.shareMedicineDetails,
                 "createdAt": now,
                 "updatedAt": now,
             }

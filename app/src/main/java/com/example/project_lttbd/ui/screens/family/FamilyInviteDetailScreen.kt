@@ -405,7 +405,7 @@ fun FamilyInviteDetailScreen(
                         fontSize = 14.sp
                     )
 
-                    SharedPermissionRow("Xem lịch uống thuốc của bạn")
+                    SharedPermissionRow("Xem tên thuốc, hàm lượng, liều lượng và lịch uống thuốc của bạn")
                     SharedPermissionRow("Xem trạng thái các liều uống")
                     SharedPermissionRow("Nhận cảnh báo liều bị trễ")
 
@@ -473,9 +473,12 @@ fun FamilyInviteDetailScreen(
         ) {
             Button(
                 onClick = {
-                    familyViewModel.acceptInvitation(
-                        inviteCode.trim()
-                    )
+                    if (agreed) {
+                        familyViewModel.acceptInvitation(
+                            code = inviteCode.trim(),
+                            shareMedicineDetails = true
+                        )
+                    }
                 },
                 enabled = agreed &&
                     inviteCode.length == 32 &&

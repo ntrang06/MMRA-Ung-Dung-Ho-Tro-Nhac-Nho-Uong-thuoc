@@ -558,10 +558,18 @@ fun VoiceGuidanceSettingsScreen(
 
             Button(
                 onClick = {
-                    UserProfileManager.isVoiceGuidanceEnabled =
-                        isVoiceEnabled
-                    UserProfileManager.voiceVolume = volume
+                    UserProfileManager.isVoiceGuidanceEnabled = isVoiceEnabled
+                    UserProfileManager.voiceVolume = volume.coerceIn(0f, 1f)
+
                     UserProfileManager.saveProfileInfo(context)
+
+                    Toast.makeText(
+                        context,
+                        "Đã lưu cài đặt giọng nói thành công.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    speechEngine?.stop()
                     onSaveSuccess()
                 },
                 shape = RoundedCornerShape(12.dp),

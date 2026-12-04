@@ -1,5 +1,7 @@
+
 package com.example.project_lttbd.data.remote
 
+import android.util.Log
 import com.google.firebase.auth.AuthResult
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
@@ -7,6 +9,8 @@ import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.tasks.await
 
 object AuthRepository {
+
+    private const val TAG = "MMRA_ACCOUNT_CHECK"
 
     private val auth: FirebaseAuth
         get() = FirebaseProvider.auth
@@ -17,30 +21,68 @@ object AuthRepository {
     val currentUid: String?
         get() = auth.currentUser?.uid
 
-    // Kiểm tra tài khoản đã có phương thức email/mật khẩu chưa.
     val hasPasswordProvider: Boolean
         get() = currentUser?.providerData?.any {
             it.providerId == EmailAuthProvider.PROVIDER_ID
         } == true
 
+    // Kiểm tra tài khoản Firebase sau khi đăng nhập.
+    // Không ghi mật khẩu hoặc mã xác thực vào Logcat.
+    private fun logAccount(
+        loginMethod: String
+    ) {
+        val user = auth.currentUser
+
+        if (user == null) {
+            Log.w(
+                TAG,
+                "Không tìm thấy tài khoản đang đăng nhập."
+            )
+            return
+        }
+
+        val providers = user.providerData
+            .map { it.providerId }
+            .distinct()
+            .joinToString(", ")
+
+        Log.d(
+            TAG,
+            "ĐĂNG NHẬP THÀNH CÔNG | " +
+                    "method=$loginMethod | " +
+                    "uid=${user.uid} | " +
+                    "providers=$providers"
+        )
+    }
+
     suspend fun signUp(
         email: String,
         pass: String
     ): AuthResult {
-        return auth.createUserWithEmailAndPassword(
-            email.trim(),
-            pass
-        ).await()
+        val result = auth
+            .createUserWithEmailAndPassword(
+                email.trim(),
+                pass
+            ).await()
+
+        logAccount("EMAIL_REGISTER")
+
+        return result
     }
 
     suspend fun signIn(
         email: String,
         pass: String
     ): AuthResult {
-        return auth.signInWithEmailAndPassword(
-            email.trim(),
-            pass
-        ).await()
+        val result = auth
+            .signInWithEmailAndPassword(
+                email.trim(),
+                pass
+            ).await()
+
+        logAccount("EMAIL_LOGIN")
+
+        return result
     }
 
     suspend fun signInWithGoogle(
@@ -55,10 +97,16 @@ object AuthRepository {
             null
         )
 
-        return auth.signInWithCredential(credential).await()
+        val result = auth
+            .signInWithCredential(
+                credential
+            ).await()
+
+        logAccount("GOOGLE_LOGIN")
+
+        return result
     }
 
-    // Thêm mật khẩu cho tài khoản Google hoặc đổi mật khẩu đã có.
     suspend fun setAccountPassword(
         currentPassword: String,
         newPassword: String
@@ -72,11 +120,12 @@ object AuthRepository {
         }
 
         val originalUser = auth.currentUser
-            ?: error("Vui lòng đăng nhập trước khi đặt mật khẩu.")
+            ?: error(
+                "Vui lòng đăng nhập trước khi đặt mật khẩu."
+            )
 
         val uid = originalUser.uid
 
-        // Tải lại thông tin tài khoản từ Firebase.
         originalUser.reload().await()
 
         val user = auth.currentUser
@@ -86,16 +135,15 @@ object AuthRepository {
             "Tài khoản đã thay đổi. Vui lòng mở lại màn hình."
         }
 
-        val email = user.email?.takeIf {
-            it.isNotBlank()
-        } ?: error("Tài khoản này chưa có email.")
+        val email = user.email
+            ?.takeIf { it.isNotBlank() }
+            ?: error("Tài khoản này chưa có email.")
 
         val passwordLinked = user.providerData.any {
             it.providerId == EmailAuthProvider.PROVIDER_ID
         }
 
         if (passwordLinked) {
-            // Đã có mật khẩu: xác thực lại trước khi đổi.
             require(currentPassword.isNotBlank()) {
                 "Vui lòng nhập mật khẩu hiện tại."
             }
@@ -112,8 +160,8 @@ object AuthRepository {
             }
 
             user.updatePassword(newPassword).await()
+
         } else {
-            // Thêm phương thức mật khẩu vào cùng tài khoản.
             val credential = EmailAuthProvider.getCredential(
                 email,
                 newPassword
@@ -124,11 +172,17 @@ object AuthRepository {
     }
 
     fun signOut() {
+        Log.d(
+            TAG,
+            "ĐĂNG XUẤT | uid=${auth.currentUser?.uid}"
+        )
+
         auth.signOut()
     }
 
-    // Firebase gửi email chứa liên kết đặt lại mật khẩu.
-    suspend fun sendPasswordResetEmail(email: String) {
+    suspend fun sendPasswordResetEmail(
+        email: String
+    ) {
         val address = email.trim()
 
         require(address.isNotBlank()) {
@@ -136,6 +190,9 @@ object AuthRepository {
         }
 
         auth.setLanguageCode("vi")
-        auth.sendPasswordResetEmail(address).await()
+
+        auth.sendPasswordResetEmail(
+            address
+        ).await()
     }
 }

@@ -4,6 +4,7 @@
 
     <!-- Internet -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Camera -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -13,10 +14,10 @@
 
     <!-- Notifications -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Exact alarms -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Restore reminders after reboot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

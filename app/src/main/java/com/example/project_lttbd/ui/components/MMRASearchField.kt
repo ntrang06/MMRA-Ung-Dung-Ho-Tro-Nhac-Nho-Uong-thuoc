@@ -1,3 +1,4 @@
+
 package com.example.project_lttbd.ui.components
 
 import androidx.compose.foundation.Canvas
@@ -19,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -28,11 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.project_lttbd.ui.theme.InterFontFamily
 
-private val SearchBackground = Color(0xFFFFFFFF)
-private val SearchBorder = Color(0xFFD7E2DF)
-private val SearchText = Color(0xFF526565)
+import com.example.project_lttbd.ui.theme.InterFontFamily
 
 @Composable
 fun MMRASearchField(
@@ -41,13 +38,19 @@ fun MMRASearchField(
     modifier: Modifier = Modifier,
     placeholder: String = "Tìm tên thuốc"
 ) {
+    val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(12.dp)
+
     val searchTextStyle = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
         letterSpacing = 0.sp,
-        color = SearchText
+        color = colors.onSurface
+    )
+
+    val placeholderStyle = searchTextStyle.copy(
+        color = colors.onSurfaceVariant
     )
 
     BasicTextField(
@@ -56,12 +59,19 @@ fun MMRASearchField(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 50.dp)
-            .background(SearchBackground, shape)
-            .border(1.dp, SearchBorder, shape)
+            .background(
+                colors.surfaceVariant,
+                shape
+            )
+            .border(
+                width = 1.dp,
+                color = colors.outlineVariant,
+                shape = shape
+            )
             .padding(horizontal = 14.dp),
         singleLine = true,
         textStyle = searchTextStyle,
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        cursorBrush = SolidColor(colors.primary),
         keyboardOptions = KeyboardOptions(
             imeAction = ImeAction.Search
         ),
@@ -71,23 +81,30 @@ fun MMRASearchField(
                     .heightIn(min = 50.dp)
                     .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement =
+                    Arrangement.spacedBy(10.dp)
             ) {
-                Canvas(modifier = Modifier.size(20.dp)) {
+                Canvas(
+                    modifier = Modifier.size(20.dp)
+                ) {
                     val strokeWidth = 1.5.dp.toPx()
+                    val searchColor =
+                        colors.onSurfaceVariant
 
                     drawCircle(
-                        color = SearchText,
+                        color = searchColor,
                         radius = size.minDimension * 0.28f,
                         center = Offset(
                             size.width * 0.42f,
                             size.height * 0.42f
                         ),
-                        style = Stroke(width = strokeWidth)
+                        style = Stroke(
+                            width = strokeWidth
+                        )
                     )
 
                     drawLine(
-                        color = SearchText,
+                        color = searchColor,
                         start = Offset(
                             size.width * 0.63f,
                             size.height * 0.63f
@@ -101,11 +118,13 @@ fun MMRASearchField(
                     )
                 }
 
-                Box(modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier.weight(1f)
+                ) {
                     if (value.isEmpty()) {
                         Text(
                             text = placeholder,
-                            style = searchTextStyle
+                            style = placeholderStyle
                         )
                     }
 

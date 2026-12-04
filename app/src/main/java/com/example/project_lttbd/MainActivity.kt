@@ -1,4 +1,3 @@
-
 package com.example.project_lttbd
 
 import android.Manifest
@@ -26,7 +25,6 @@ import androidx.core.content.ContextCompat
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.project_lttbd.data.debug.FirebaseAuthDebug
 import com.example.project_lttbd.data.device.DeviceManager
 import com.example.project_lttbd.data.model.PrivacyPolicyPreferences
 import com.example.project_lttbd.data.remote.BackendSessionCheck
@@ -39,6 +37,8 @@ import com.example.project_lttbd.ui.navigation.MMRANavHost
 import com.example.project_lttbd.ui.navigation.mmraBottomNavItems
 import com.example.project_lttbd.ui.screens.auth.PrivacyPolicyScreen
 import com.example.project_lttbd.ui.theme.MMRATheme
+import com.example.project_lttbd.data.model.AppearancePreferences
+import androidx.compose.material3.MaterialTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -49,9 +49,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         enableEdgeToEdge()
-
+        AppearancePreferences.init(this)
         extractNotificationRoute(intent)
 
         setContent {
@@ -189,6 +188,8 @@ class MainActivity : ComponentActivity() {
 
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
+                        containerColor = MaterialTheme.colorScheme.background,
+                        contentColor = MaterialTheme.colorScheme.onBackground,
                         bottomBar = {
                             if (showBottomBar) {
                                 MMRABottomBar(
@@ -228,28 +229,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun initializeAppServices() {
-        NotificationHelper.ensureNotificationChannel(
-            this
-        )
+        NotificationHelper.ensureNotificationChannel(this)
 
         if (!networkCallbackRegistered) {
-            NetworkSyncManager.registerNetworkCallback(
-                this
-            )
+            NetworkSyncManager.registerNetworkCallback(this)
             networkCallbackRegistered = true
         }
 
-        // Chi chay cac cong cu debug
-        // trong ban phat trien.
         if (BuildConfig.DEBUG) {
             BackendSessionCheck.run(this)
-            FirebaseAuthDebug.copyIdTokenForLocalTesting(
-                this
-            )
         }
-
-        // Khong ghi FCM token ra Logcat
-        // trong ban phat hanh.
         syncDeviceIfLoggedIn()
     }
 
