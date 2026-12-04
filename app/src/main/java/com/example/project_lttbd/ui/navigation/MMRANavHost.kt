@@ -127,6 +127,7 @@ private const val SCANNED_MEDICINE_DRAFT_KEY = "scanned_medicine_draft"
 @Composable
 fun MMRANavHost(
     navController: NavHostController,
+    accountSessionVersion: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -202,7 +203,7 @@ fun MMRANavHost(
     val currentUser = AuthRepository.currentUser
     val isSetupCompleted = UserProfileManager.isSetupCompleted(context)
 
-    val startDest = remember {
+    val startDest = remember(accountSessionVersion) {
         when {
             currentUser == null ->
                 MMRADestinations.WELCOME
@@ -799,13 +800,24 @@ fun MMRANavHost(
             )
         }
 
+
         composable(MMRADestinations.SWITCH_ACCOUNT) {
             SwitchAccountDestination(
                 onBack = {
                     navController.popBackStack()
                 },
-                onSignedOut = {
-                    navController.navigate(MMRADestinations.LOGIN) {
+                onAccountSwitched = {
+                    // Nạp lại hồ sơ của tài khoản vừa chuyển sang.
+                    UserProfileManager.init(context)
+
+                    val destination =
+                        if (UserProfileManager.isSetupCompleted(context)) {
+                            MMRADestinations.HOME
+                        } else {
+                            MMRADestinations.INITIAL_SETUP_TARGET
+                        }
+
+                    navController.navigate(destination) {
                         popUpTo(0) {
                             inclusive = true
                         }
@@ -2484,10 +2496,17 @@ private fun LegacyReminderDestination(
                                     dose.doseId,
                                     MockDoseAction.TAKEN
                                 )
-                                MedicationReminderSync.onDoseAction(
-                                    context,
-                                    dose.doseId
-                                )
+
+                                val currentUid = FirebaseProvider.auth.currentUser?.uid.orEmpty()
+
+                                if (currentUid.isNotBlank()) {
+                                    MedicationReminderSync.onDoseAction(
+                                        context = context,
+                                        uid = currentUid,
+                                        doseId = dose.doseId
+                                    )
+                                }
+
                                 dialog = "TAKEN"
                             }
 
@@ -2496,10 +2515,17 @@ private fun LegacyReminderDestination(
                                     dose.doseId,
                                     MockDoseAction.SKIPPED
                                 )
-                                MedicationReminderSync.onDoseAction(
-                                    context,
-                                    dose.doseId
-                                )
+
+                                val currentUid = FirebaseProvider.auth.currentUser?.uid.orEmpty()
+
+                                if (currentUid.isNotBlank()) {
+                                    MedicationReminderSync.onDoseAction(
+                                        context = context,
+                                        uid = currentUid,
+                                        doseId = dose.doseId
+                                    )
+                                }
+
                                 dialog = "SKIPPED"
                             }
 
