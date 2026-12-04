@@ -1,4 +1,3 @@
-
 package com.example.project_lttbd.data.remote
 
 import com.google.gson.annotations.SerializedName
@@ -43,7 +42,16 @@ data class MedicineApiDto(
     val createdAt: String? = null,
 
     @SerializedName("updatedAt")
-    val updatedAt: String? = null
+    val updatedAt: String? = null,
+
+    @SerializedName("catalogId")
+    val catalogId: String? = null,
+
+    @SerializedName("sourceSystem")
+    val sourceSystem: String? = null,
+
+    @SerializedName("sourceRecordId")
+    val sourceRecordId: String? = null
 )
 
 data class MedicineRequestDto(
@@ -52,7 +60,10 @@ data class MedicineRequestDto(
     val strengthUnit: String,
     val dosageForm: String,
     val note: String,
-    val imageUrl: String?
+    val imageUrl: String?,
+    val catalogId: String? = null,
+    val sourceSystem: String? = null,
+    val sourceRecordId: String? = null
 )
 
 data class MedicineUpdateRequestDto(
@@ -62,7 +73,10 @@ data class MedicineUpdateRequestDto(
     val dosageForm: String,
     val note: String,
     val imageUrl: String?,
-    val expectedVersion: Int
+    val expectedVersion: Int,
+    val catalogId: String? = null,
+    val sourceSystem: String? = null,
+    val sourceRecordId: String? = null
 )
 
 interface MedicineApi {

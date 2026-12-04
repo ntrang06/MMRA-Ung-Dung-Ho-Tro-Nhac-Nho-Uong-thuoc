@@ -245,6 +245,12 @@
   margin: 0 auto;
 }
 
+.page-content-wide {
+  max-width: 1580px;
+  width: 100%;
+  margin: 0 auto;
+}
+
 .page-heading {
   display: flex;
   align-items: flex-start;
@@ -649,5 +655,272 @@ td {
   .table-toolbar {
     flex-direction: column;
     align-items: stretch;
+  }
+}
+
+
+/* MEDICINE CATALOG - EXPANDED TABLE */
+
+/* Mở rộng khu vực nội dung */
+.page-content-wide {
+  width: 100%;
+  max-width: none;
+  margin: 0 auto;
+}
+
+/* Khung danh mục */
+.medicine-panel {
+  width: 100%;
+  max-width: none;
+  overflow: hidden;
+  background: #FFFFFF;
+  border: 1px solid var(--mmra-line);
+  border-radius: 14px;
+  box-shadow: 0 4px 20px rgba(8, 127, 104, 0.04);
+}
+
+/* THANH TÌM KIẾM VÀ BỘ LỌC */
+.medicine-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 24px;
+  background: #FFFFFF;
+  border-bottom: 1px solid var(--mmra-line);
+  flex-wrap: wrap;
+}
+
+.medicine-search-input {
+  flex: 1;
+  min-width: 260px;
+  padding: 10px 14px;
+  border: 1px solid var(--mmra-primary-border);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--mmra-text);
+  background: #FFFFFF;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.medicine-search-input:focus {
+  border-color: var(--mmra-primary);
+  box-shadow: 0 0 0 3px var(--mmra-primary-soft);
+}
+
+.medicine-select {
+  min-width: 170px;
+  padding: 10px 14px;
+  border: 1px solid var(--mmra-primary-border);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--mmra-text);
+  background: #FFFFFF;
+  outline: none;
+  cursor: pointer;
+}
+
+.medicine-select:focus {
+  border-color: var(--mmra-primary);
+  box-shadow: 0 0 0 3px var(--mmra-primary-soft);
+}
+
+/* VÙNG CUỘN BẢNG */
+.medicine-table-scroll {
+  width: 100%;
+  max-height: 65vh;
+  min-height: 350px;
+  overflow: auto;
+  position: relative;
+  scrollbar-width: auto;
+  scrollbar-color: #91B9AB #EDF5F1;
+}
+
+/* BẢNG THUỐC */
+.medicine-table-scroll .medicine-table {
+  width: 1900px;
+  min-width: 1900px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.medicine-table-scroll .medicine-table th,
+.medicine-table-scroll .medicine-table td {
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.medicine-table-scroll .medicine-table th {
+  padding: 16px 20px;
+  background: #F8FCFB;
+  color: var(--mmra-text-soft);
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border-bottom: 1px solid var(--mmra-line);
+}
+
+.medicine-table-scroll .medicine-table td {
+  padding: 16px 20px;
+  border-top: 1px solid var(--mmra-line);
+  color: var(--mmra-text);
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+/* Header cố định khi cuộn dọc */
+.medicine-table-scroll .medicine-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #F8FCFB;
+}
+
+/* Cột thao tác cố định bên phải */
+.medicine-table-scroll .medicine-table th:last-child,
+.medicine-table-scroll .medicine-table td:last-child {
+  position: sticky;
+  right: 0;
+  width: 220px;
+  min-width: 220px;
+  z-index: 7;
+  text-align: center;
+  background: #FFFFFF;
+  box-shadow: -5px 0 10px rgba(0, 0, 0, 0.05);
+}
+
+.medicine-table-scroll .medicine-table th:last-child {
+  background: #F8FCFB;
+  z-index: 8;
+}
+
+/* Nội dung trong ô */
+.medicine-cell-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.medicine-source-id {
+  font-family: monospace;
+  font-size: 11px;
+  background: #F4F8F6;
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: #066B59;
+  border: 1px solid var(--mmra-line);
+}
+
+/* NÚT THAO TÁC */
+.medicine-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  white-space: nowrap;
+}
+
+.medicine-btn-edit {
+  padding: 6px 14px;
+  background: #FFFFFF;
+  color: var(--mmra-text);
+  border: 1px solid var(--mmra-line);
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.medicine-btn-edit:hover:not(:disabled) {
+  background: var(--mmra-primary-soft-2);
+  border-color: var(--mmra-primary);
+  color: var(--mmra-primary);
+}
+
+.medicine-btn-hide {
+  padding: 6px 14px;
+  background: #FEF2F2;
+  color: #DC2626;
+  border: 1px solid #FCA5A5;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.medicine-btn-hide:hover {
+  background: #FEE2E2;
+}
+
+.medicine-btn-edit:disabled,
+.medicine-btn-hide:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* TRẠNG THÁI */
+.medicine-table .status-badge {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+/* PHÂN TRANG */
+.medicine-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 24px;
+  background: #FFFFFF;
+  border-top: 1px solid var(--mmra-line);
+  font-size: 13px;
+  color: var(--mmra-text-soft);
+}
+
+/* THANH CUỘN */
+.medicine-table-scroll::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.medicine-table-scroll::-webkit-scrollbar-track {
+  background: #EDF5F1;
+  border-radius: 8px;
+}
+
+.medicine-table-scroll::-webkit-scrollbar-thumb {
+  background: #91B9AB;
+  border: 2px solid #EDF5F1;
+  border-radius: 8px;
+}
+
+.medicine-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: #087F68;
+}
+
+/* RESPONSIVE */
+@media (max-width: 760px) {
+  .medicine-table-scroll {
+    max-height: 55vh;
+    min-height: 280px;
+  }
+
+  .medicine-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .medicine-search-input,
+  .medicine-select {
+    width: 100%;
+    min-width: 0;
   }
 }

@@ -9,6 +9,22 @@ from app.core.firebase import get_firebase_app
 
 logger = logging.getLogger(__name__)
 ADMIN_AUDIT_LOGS_COLLECTION = "adminAuditLogs"
+ADMIN_ROLE_MANAGEMENT_CATEGORY = "admin_role_management"
+ADMIN_ROLE_MANAGEMENT_ACTIONS = frozenset({
+    "GRANT_ADMIN",
+    "ACTIVATE_ADMIN",
+    "DEACTIVATE_ADMIN",
+    "REVOKE_ADMIN",
+})
+
+
+def is_admin_role_management_audit(data: dict) -> bool:
+    """Recognize current and legacy role audit entries without relying on targetUid."""
+    return (
+        data.get("category") == ADMIN_ROLE_MANAGEMENT_CATEGORY
+        or data.get("action") in ADMIN_ROLE_MANAGEMENT_ACTIONS
+    )
+ADMIN_MEMBERS_COLLECTION = "adminMembers"
 
 
 def get_firestore_client():

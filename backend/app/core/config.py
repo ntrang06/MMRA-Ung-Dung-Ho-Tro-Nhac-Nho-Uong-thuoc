@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     # Firebase
     firebase_project_id: str
     firebase_credentials_path: str | None = None
+    # Set explicitly after the owner confirms the bootstrap UID.
+    super_admin_uid: str | None = None
 
     # Security
     otp_pepper: str = Field(min_length=32)

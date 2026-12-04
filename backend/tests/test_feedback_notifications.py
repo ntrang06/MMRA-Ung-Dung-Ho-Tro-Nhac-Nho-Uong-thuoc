@@ -17,20 +17,24 @@ def _store_db(store):
 
     class Reference:
         def __init__(self, collection, doc_id):
-            self.collection = collection
+            self.collection_name = collection
             self.doc_id = doc_id
+            self.id = doc_id
 
         def set(self, data):
-            store.setdefault(self.collection, {})[self.doc_id] = dict(data)
+            store.setdefault(self.collection_name, {})[self.doc_id] = dict(data)
 
-        def get(self):
-            return Snapshot(self.doc_id, store.setdefault(self.collection, {}).get(self.doc_id))
+        def get(self, *args, **kwargs):
+            return Snapshot(self.doc_id, store.setdefault(self.collection_name, {}).get(self.doc_id))
 
         def update(self, data):
-            store.setdefault(self.collection, {})[self.doc_id].update(data)
+            store.setdefault(self.collection_name, {})[self.doc_id].update(data)
 
         def delete(self):
-            store.setdefault(self.collection, {}).pop(self.doc_id, None)
+            store.setdefault(self.collection_name, {}).pop(self.doc_id, None)
+
+        def collection(self, name):
+            return Collection(f"{self.collection_name}/{self.doc_id}/{name}")
 
     class Collection:
         def __init__(self, name, filters=()):
@@ -53,14 +57,43 @@ def _store_db(store):
         def collection(self, name):
             return Collection(name)
 
+        def transaction(self):
+            class Transaction:
+                def create(self, reference, data):
+                    if reference.get().exists:
+                        raise AssertionError("fake transaction duplicate create")
+                    reference.set(data)
+
+                def update(self, reference, data):
+                    reference.update(data)
+
+                def delete(self, reference):
+                    reference.delete()
+
+            return Transaction()
+
     return DB()
 
 
 def test_feedback_and_notification_routes_and_auth(monkeypatch):
     app, store, accessed_collections, _ = _setup_admin_test_env(monkeypatch)
+    store["users"] = {"user-001": {}}
+    store["users/user-001/devices"] = {
+        "device-1": {"fcmToken": "fake-device-token", "notificationsEnabled": True},
+    }
     db = _store_db(store)
     monkeypatch.setattr(feedback, "get_firestore_client", lambda: db)
     monkeypatch.setattr(notifications, "get_firestore_client", lambda: db)
+    monkeypatch.setattr("app.api.v1.shared.get_firestore_client", lambda: db)
+    class FakeSendResult:
+        success_count = 1
+        failure_count = 0
+        responses = [type("Response", (), {"exception": None})()]
+    sent_messages = []
+    def fake_send_each(messages, app=None):
+        sent_messages.extend(messages)
+        return FakeSendResult()
+    monkeypatch.setattr(notifications.messaging, "send_each", fake_send_each)
 
     with TestClient(app) as client:
         # 1. Client Feedback without auth -> 401
@@ -98,14 +131,14 @@ def test_feedback_and_notification_routes_and_auth(monkeypatch):
         assert resp.status_code == 201
         notif_data = resp.json()
         assert notif_data["title"] == "Bảo trì"
-        assert notif_data["status"] == "Bản nháp"
+        assert notif_data["status"] == "draft"
 
         # 7. Admin Notification Send -> 200
         notif_id = notif_data["notificationId"]
         resp = client.post(f"/api/v1/admin/notifications/{notif_id}/send", headers=headers_admin)
-        assert resp.status_code == 200
+        assert resp.status_code == 200, resp.text
         sent_data = resp.json()
-        assert sent_data["status"] == "Đã gửi"
+        assert sent_data["status"] == "sent"
 
 
 def test_feedback_firestore_write_failure_returns_service_error(monkeypatch):

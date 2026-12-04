@@ -9,16 +9,20 @@ import { AccessDeniedPage } from "../features/auth/pages/AccessDeniedPage";
 import { LoginPage } from "../features/auth/pages/LoginPage";
 import { auth, googleProvider } from "../lib/firebase/config";
 import { AppShell } from "./AppShell";
+import { apiFetch } from "../shared/api/client";
 
 export function AdminGuard() {
   const [user, setUser] = useState<{ email?: string | null } | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [access, setAccess] = useState<{ isSuperAdmin: boolean } | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser: unknown) => {
+      setCheckingAuth(true);
+      setAccess(null);
+      setAuthError(null);
       setUser(firebaseUser as { email?: string | null } | null);
       if (firebaseUser) {
         try {
@@ -27,26 +31,16 @@ export function AdminGuard() {
             uid?: string;
             getIdTokenResult: (forceRefresh?: boolean) => Promise<{ claims: Record<string, unknown> }>;
           };
-          const tokenResult = await authenticatedUser.getIdTokenResult(true);
-          const adminClaim = tokenResult.claims.admin === true;
-          console.log("[Firebase Auth Diagnostic]", {
-            uid: authenticatedUser.uid,
-            email: authenticatedUser.email,
-            admin: tokenResult.claims.admin,
-            audience: tokenResult.claims.aud,
-            issuer: tokenResult.claims.iss,
-            subject: tokenResult.claims.sub,
-            issuedAt: tokenResult.claims.iat,
-            expiration: tokenResult.claims.exp,
-          });
-          setIsAdmin(adminClaim);
+          await authenticatedUser.getIdTokenResult(true);
+          const result = await apiFetch<{ uid: string; isSuperAdmin: boolean }>("/api/v1/admin/me");
+          setAccess({ isSuperAdmin: result.isSuperAdmin });
         } catch (err: unknown) {
           console.error("Lỗi kiểm tra admin claim", err);
-          setIsAdmin(false);
+          setAccess(null);
           setAuthError("Not able to verify admin rights from server.");
         }
       } else {
-        setIsAdmin(false);
+        setAccess(null);
       }
       setCheckingAuth(false);
     });
@@ -117,7 +111,7 @@ export function AdminGuard() {
     );
   }
 
-  if (!isAdmin) {
+  if (!access) {
     return (
       <div className="app-root">
         <AccessDeniedPage user={user} onSignOut={handleSignOut} />
@@ -125,5 +119,5 @@ export function AdminGuard() {
     );
   }
 
-  return <AppShell user={user} onSignOut={handleSignOut} />;
+  return <AppShell user={user} isSuperAdmin={access.isSuperAdmin} onSignOut={handleSignOut} />;
 }

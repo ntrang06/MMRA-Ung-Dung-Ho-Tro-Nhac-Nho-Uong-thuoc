@@ -33,7 +33,11 @@ data class MedicineLookupCandidate(
     val registration_number: String = "",
     val active_ingredient: String = "",
     val manufacturer: String = "",
-    val source: String = ""
+    val source: String = "",
+    val catalogId: String? = null,
+    val sourceSystem: String? = null,
+    val sourceRecordId: String? = null,
+    val sourceMetadata: Map<String, Any>? = null
 )
 
 data class MedicineLookupResponse(

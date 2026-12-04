@@ -9,6 +9,14 @@ service cloud.firestore {
           && request.auth.uid == uid;
     }
 
+    function isAdmin() {
+      let adminPath = /databases/$(database)/documents/adminMembers/$(request.auth.uid);
+      return request.auth != null
+          && exists(adminPath)
+          && get(adminPath).data.role in ['admin', 'super_admin']
+          && get(adminPath).data.status == 'active';
+    }
+
     // Chi cho phep ghi neu chua co yeu cau xoa
     // hoac yeu cau xoa dang o trang thai pending.
     //
@@ -58,6 +66,20 @@ service cloud.firestore {
         allow create, update, delete:
           if canWriteUserData(uid);
       }
+    }
+
+    // Feedback collection for Admin real-time monitoring
+    match /feedback/{feedbackId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Admin roster and audit data are server-only (Firebase Admin SDK).
+    match /adminMembers/{uid} {
+      allow read, write: if false;
+    }
+    match /adminAuditLogs/{logId} {
+      allow read, write: if false;
     }
 
     // Mac dinh tu choi tat ca collection khac.
