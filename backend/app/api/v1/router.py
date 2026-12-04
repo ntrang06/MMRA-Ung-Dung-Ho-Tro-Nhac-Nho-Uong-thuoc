@@ -1,9 +1,9 @@
-
 from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
     account_deletion,
     admin,
+    admin_members,
     doses,
     family,
     family_shared,
@@ -45,5 +45,6 @@ api_router.include_router(family_shared.router)
 
 # Admin
 api_router.include_router(admin.router)
+api_router.include_router(admin_members.router)
 api_router.include_router(feedback.admin_router)
 api_router.include_router(notifications.admin_router)
