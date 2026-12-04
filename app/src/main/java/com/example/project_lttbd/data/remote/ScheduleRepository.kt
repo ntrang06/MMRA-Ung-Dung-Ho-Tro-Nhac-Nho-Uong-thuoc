@@ -1,6 +1,9 @@
+
 package com.example.project_lttbd.data.remote
 
 import android.util.Log
+import com.example.project_lttbd.data.account.AccountSession
+import com.example.project_lttbd.data.account.AccountSessionManager
 import com.example.project_lttbd.data.remote.dto.ScheduleInputDto
 import com.example.project_lttbd.data.remote.dto.ScheduleResponseDto
 import com.example.project_lttbd.data.remote.dto.ScheduleUpdateDto
@@ -21,10 +24,14 @@ class ScheduleException(
 class ScheduleRepository(
     private val api: ScheduleApi = ScheduleApiClient.api
 ) {
-    suspend fun listSchedules(): List<ScheduleResponseDto> {
+
+    suspend fun listSchedules(
+        session: AccountSession = AccountSessionManager.getActiveSession()
+    ): List<ScheduleResponseDto> {
         return requireBody(
             execute(
-                operation = "GET /api/v1/schedules"
+                operation = "GET /api/v1/schedules",
+                session = session
             ) { authorization ->
                 api.listSchedules(authorization)
             }
@@ -32,11 +39,13 @@ class ScheduleRepository(
     }
 
     suspend fun getSchedule(
-        scheduleId: String
+        scheduleId: String,
+        session: AccountSession = AccountSessionManager.getActiveSession()
     ): ScheduleResponseDto {
         return requireBody(
             execute(
-                operation = "GET /api/v1/schedules/{scheduleId}"
+                operation = "GET /api/v1/schedules/{scheduleId}",
+                session = session
             ) { authorization ->
                 api.getSchedule(
                     authorization,
@@ -47,12 +56,14 @@ class ScheduleRepository(
     }
 
     suspend fun createSchedule(
-        body: ScheduleInputDto
+        body: ScheduleInputDto,
+        session: AccountSession = AccountSessionManager.getActiveSession()
     ): ScheduleResponseDto {
         return requireBody(
             execute(
                 operation = "POST /api/v1/schedules",
-                isWrite = true
+                isWrite = true,
+                session = session
             ) { authorization ->
                 api.createSchedule(
                     authorization,
@@ -64,12 +75,14 @@ class ScheduleRepository(
 
     suspend fun updateSchedule(
         scheduleId: String,
-        body: ScheduleUpdateDto
+        body: ScheduleUpdateDto,
+        session: AccountSession = AccountSessionManager.getActiveSession()
     ): ScheduleResponseDto {
         return requireBody(
             execute(
                 operation = "PUT /api/v1/schedules/{scheduleId}",
-                isWrite = true
+                isWrite = true,
+                session = session
             ) { authorization ->
                 api.updateSchedule(
                     authorization,
@@ -82,11 +95,13 @@ class ScheduleRepository(
 
     suspend fun deleteSchedule(
         scheduleId: String,
-        expectedVersion: Int
+        expectedVersion: Int,
+        session: AccountSession = AccountSessionManager.getActiveSession()
     ) {
         execute(
             operation = "DELETE /api/v1/schedules/{scheduleId}",
-            isWrite = true
+            isWrite = true,
+            session = session
         ) { authorization ->
             api.deleteSchedule(
                 authorization,
@@ -99,33 +114,32 @@ class ScheduleRepository(
     private suspend fun <T> execute(
         operation: String,
         isWrite: Boolean = false,
+        session: AccountSession,
         call: suspend (String) -> Response<T>
     ): Response<T> {
-        Log.i(
-            SCHEDULE_REPOSITORY_LOG_TAG,
-            "BEGIN $operation"
-        )
+        val uid = session.uid
 
-        val uid = FirebaseProvider.auth.currentUser?.uid
-
-        if (uid == null) {
-            Log.w(
-                SCHEDULE_REPOSITORY_LOG_TAG,
-                "$operation: chưa đăng nhập"
-            )
-
+        if (
+            uid.isBlank() ||
+            session.auth.currentUser?.uid != uid
+        ) {
             throw ScheduleException(
                 "Vui lòng đăng nhập lại.",
                 "unauthenticated"
             )
         }
 
+        Log.i(
+            SCHEDULE_REPOSITORY_LOG_TAG,
+            "BEGIN $operation | uid=$uid"
+        )
+
         val authorization = try {
-            BackendSession.authorizationHeader()
+            BackendSession.authorizationHeader(session)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            ensureSameUser(uid)
+            ensureSameUser(session)
 
             Log.e(
                 SCHEDULE_REPOSITORY_LOG_TAG,
@@ -140,12 +154,12 @@ class ScheduleRepository(
             )
         }
 
-        ensureSameUser(uid)
+        ensureSameUser(session)
 
         try {
             val response = call(authorization)
 
-            ensureSameUser(uid, response)
+            ensureSameUser(session, response)
 
             if (!response.isSuccessful) {
                 Log.e(
@@ -161,7 +175,7 @@ class ScheduleRepository(
 
             Log.i(
                 SCHEDULE_REPOSITORY_LOG_TAG,
-                "DONE $operation: HTTP ${response.code()}"
+                "DONE $operation: HTTP ${response.code()} | uid=$uid"
             )
 
             return response
@@ -170,7 +184,7 @@ class ScheduleRepository(
         } catch (error: ScheduleException) {
             throw error
         } catch (error: IOException) {
-            ensureSameUser(uid)
+            ensureSameUser(session)
 
             Log.e(
                 SCHEDULE_REPOSITORY_LOG_TAG,
@@ -188,7 +202,7 @@ class ScheduleRepository(
                 errorCode = "network_error"
             )
         } catch (error: JsonParseException) {
-            ensureSameUser(uid)
+            ensureSameUser(session)
 
             Log.e(
                 SCHEDULE_REPOSITORY_LOG_TAG,
@@ -202,7 +216,7 @@ class ScheduleRepository(
                 "invalid_response"
             )
         } catch (error: Exception) {
-            ensureSameUser(uid)
+            ensureSameUser(session)
 
             Log.e(
                 SCHEDULE_REPOSITORY_LOG_TAG,
@@ -221,14 +235,14 @@ class ScheduleRepository(
     }
 
     private fun ensureSameUser(
-        uid: String,
+        session: AccountSession,
         response: Response<*>? = null
     ) {
-        if (FirebaseProvider.auth.currentUser?.uid != uid) {
+        if (session.auth.currentUser?.uid != session.uid) {
             response?.errorBody()?.close()
 
             throw CancellationException(
-                "Tài khoản đã thay đổi."
+                "Phiên tài khoản đã thay đổi hoặc không còn hợp lệ."
             )
         }
     }
