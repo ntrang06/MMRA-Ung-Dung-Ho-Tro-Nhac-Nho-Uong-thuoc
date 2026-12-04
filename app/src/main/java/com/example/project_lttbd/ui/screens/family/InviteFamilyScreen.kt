@@ -75,7 +75,7 @@ fun InviteFamilyScreen(
 
     // Tự động tạo mã mời khi mở màn hình nếu chưa có
     LaunchedEffect(Unit) {
-        if (createdInvite == null && !isCreating) {
+        if (com.example.project_lttbd.data.model.UserProfileManager.canCreateInvitation && createdInvite == null && !isCreating) {
             familyViewModel.createInvitation()
         }
     }
@@ -143,6 +143,22 @@ fun InviteFamilyScreen(
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (!com.example.project_lttbd.data.model.UserProfileManager.canCreateInvitation) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFFFF3CD),
+                    border = BorderStroke(1.dp, Color(0xFFFFEEBA)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Chế độ sử dụng hiện tại (Chỉ người uống thuốc) không hỗ trợ tạo lời mời. Vui lòng chuyển sang Chế độ Người chăm sóc hoặc Kết hợp trong Cài đặt tài khoản nếu bạn muốn tạo lời mời.",
+                        fontSize = 13.sp,
+                        color = Color(0xFF856404),
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
             // Card 1: Mã QR kết nối thực tế
             Surface(
                 modifier = Modifier.fillMaxWidth(),

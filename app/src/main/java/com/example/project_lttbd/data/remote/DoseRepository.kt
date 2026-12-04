@@ -1,6 +1,9 @@
+
 package com.example.project_lttbd.data.remote
 
 import android.util.Log
+import com.example.project_lttbd.data.account.AccountSession
+import com.example.project_lttbd.data.account.AccountSessionManager
 import com.example.project_lttbd.data.remote.dto.DoseActionDto
 import com.example.project_lttbd.data.remote.dto.DoseActionRequestDto
 import com.example.project_lttbd.data.remote.dto.DoseResponseDto
@@ -22,8 +25,10 @@ class DoseException(
 class DoseRepository(
     private val api: DoseApi = ScheduleApiClient.doseApi
 ) {
+
     suspend fun listDoseHistory(
-        month: String
+        month: String,
+        session: AccountSession = AccountSessionManager.getActiveSession()
     ): List<DoseResponseDto> {
         require(
             Regex("[0-9]{4}-(0[1-9]|1[0-2])").matches(month)
@@ -33,7 +38,8 @@ class DoseRepository(
 
         return requireBody(
             execute(
-                operation = "GET /api/v1/history/doses"
+                operation = "GET /api/v1/history/doses",
+                session = session
             ) { authorization ->
                 api.listDoseHistory(
                     authorization = authorization,
@@ -44,7 +50,8 @@ class DoseRepository(
     }
 
     suspend fun listDoses(
-        date: String
+        date: String,
+        session: AccountSession = AccountSessionManager.getActiveSession()
     ): List<DoseResponseDto> {
         require(
             Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}").matches(date)
@@ -54,7 +61,8 @@ class DoseRepository(
 
         return requireBody(
             execute(
-                operation = "GET /api/v1/doses"
+                operation = "GET /api/v1/doses",
+                session = session
             ) { authorization ->
                 api.listDoses(
                     authorization = authorization,
@@ -65,7 +73,8 @@ class DoseRepository(
     }
 
     suspend fun getDose(
-        doseId: String
+        doseId: String,
+        session: AccountSession = AccountSessionManager.getActiveSession()
     ): DoseResponseDto {
         require(doseId.isNotBlank()) {
             "Chưa xác định được liều thuốc."
@@ -73,7 +82,8 @@ class DoseRepository(
 
         return requireBody(
             execute(
-                operation = "GET /api/v1/doses/{doseId}"
+                operation = "GET /api/v1/doses/{doseId}",
+                session = session
             ) { authorization ->
                 api.getDose(
                     authorization = authorization,
@@ -85,7 +95,8 @@ class DoseRepository(
 
     suspend fun updateDoseAction(
         doseId: String,
-        action: DoseActionDto
+        action: DoseActionDto,
+        session: AccountSession = AccountSessionManager.getActiveSession()
     ): DoseResponseDto {
         require(doseId.isNotBlank()) {
             "Chưa xác định được liều thuốc."
@@ -94,7 +105,8 @@ class DoseRepository(
         return requireBody(
             execute(
                 operation = "PATCH /api/v1/doses/{doseId}/action",
-                isWrite = true
+                isWrite = true,
+                session = session
             ) { authorization ->
                 api.updateDoseAction(
                     authorization = authorization,
@@ -109,7 +121,8 @@ class DoseRepository(
 
     suspend fun snoozeDose(
         doseId: String,
-        minutes: Int = 10
+        minutes: Int = 10,
+        session: AccountSession = AccountSessionManager.getActiveSession()
     ): DoseResponseDto {
         require(doseId.isNotBlank()) {
             "Chưa xác định được liều thuốc."
@@ -122,7 +135,8 @@ class DoseRepository(
         return requireBody(
             execute(
                 operation = "POST /api/v1/doses/{doseId}/snooze",
-                isWrite = true
+                isWrite = true,
+                session = session
             ) { authorization ->
                 api.snoozeDose(
                     authorization = authorization,
@@ -138,25 +152,32 @@ class DoseRepository(
     private suspend fun <T> execute(
         operation: String,
         isWrite: Boolean = false,
+        session: AccountSession,
         call: suspend (String) -> Response<T>
     ): Response<T> {
-        Log.i(
-            DOSE_REPOSITORY_LOG_TAG,
-            "BEGIN $operation"
-        )
+        val uid = session.uid
 
-        val uid = FirebaseProvider.auth.currentUser?.uid
-            ?: throw DoseException(
-                message = "Vui lòng đăng nhập để xem lịch uống.",
+        if (
+            uid.isBlank() ||
+            session.auth.currentUser?.uid != uid
+        ) {
+            throw DoseException(
+                message = "Vui lòng đăng nhập lại.",
                 errorCode = "unauthenticated"
             )
+        }
+
+        Log.i(
+            DOSE_REPOSITORY_LOG_TAG,
+            "BEGIN $operation | uid=$uid"
+        )
 
         val authorization = try {
-            BackendSession.authorizationHeader()
+            BackendSession.authorizationHeader(session)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            ensureSameUser(uid)
+            ensureSameUser(session)
 
             Log.e(
                 DOSE_REPOSITORY_LOG_TAG,
@@ -171,18 +192,12 @@ class DoseRepository(
             )
         }
 
-        ensureSameUser(uid)
+        ensureSameUser(session)
 
         try {
             val response = call(authorization)
 
-            ensureSameUser(uid, response)
-
-            if (isWrite) {
-                SessionDataCache.invalidateMedicationData(
-                    ownerUid = uid
-                )
-            }
+            ensureSameUser(session, response)
 
             if (!response.isSuccessful) {
                 Log.e(
@@ -195,7 +210,7 @@ class DoseRepository(
 
             Log.i(
                 DOSE_REPOSITORY_LOG_TAG,
-                "DONE $operation: HTTP ${response.code()}"
+                "DONE $operation: HTTP ${response.code()} | uid=$uid"
             )
 
             return response
@@ -204,13 +219,7 @@ class DoseRepository(
         } catch (error: DoseException) {
             throw error
         } catch (error: IOException) {
-            ensureSameUser(uid)
-
-            if (isWrite) {
-                SessionDataCache.invalidateMedicationData(
-                    ownerUid = uid
-                )
-            }
+            ensureSameUser(session)
 
             Log.e(
                 DOSE_REPOSITORY_LOG_TAG,
@@ -228,13 +237,7 @@ class DoseRepository(
                 errorCode = "network_error"
             )
         } catch (error: JsonParseException) {
-            ensureSameUser(uid)
-
-            if (isWrite) {
-                SessionDataCache.invalidateMedicationData(
-                    ownerUid = uid
-                )
-            }
+            ensureSameUser(session)
 
             Log.e(
                 DOSE_REPOSITORY_LOG_TAG,
@@ -252,7 +255,7 @@ class DoseRepository(
                 errorCode = "invalid_response"
             )
         } catch (error: Exception) {
-            ensureSameUser(uid)
+            ensureSameUser(session)
 
             Log.e(
                 DOSE_REPOSITORY_LOG_TAG,
@@ -271,14 +274,14 @@ class DoseRepository(
     }
 
     private fun ensureSameUser(
-        uid: String,
+        session: AccountSession,
         response: Response<*>? = null
     ) {
-        if (FirebaseProvider.auth.currentUser?.uid != uid) {
+        if (session.auth.currentUser?.uid != session.uid) {
             response?.errorBody()?.close()
 
             throw CancellationException(
-                "Tài khoản đã thay đổi."
+                "Phiên tài khoản đã thay đổi hoặc không còn hợp lệ."
             )
         }
     }

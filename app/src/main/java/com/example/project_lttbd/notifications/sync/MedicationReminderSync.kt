@@ -1,10 +1,10 @@
-
 package com.example.project_lttbd.notifications.sync
 
 import android.content.Context
 import android.util.Log
+import com.example.project_lttbd.data.account.AccountSession
+import com.example.project_lttbd.data.account.AccountSessionManager
 import com.example.project_lttbd.data.remote.DoseRepository
-import com.example.project_lttbd.data.remote.FirebaseProvider
 import com.example.project_lttbd.data.remote.ScheduleRepository
 import com.example.project_lttbd.data.remote.dto.DoseActionDto
 import com.example.project_lttbd.data.remote.dto.DoseResponseDto
@@ -34,6 +34,9 @@ object MedicationReminderSync {
         SupervisorJob() + Dispatchers.IO
     )
 
+    /**
+     * Ngăn các lần đồng bộ nền chạy chồng lên nhau.
+     */
     private val syncMutex = Mutex()
 
     private val demoDosePattern = Regex(
@@ -47,6 +50,56 @@ object MedicationReminderSync {
     private val isoPattern = Regex(
         """^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})?$"""
     )
+
+    // -------------------------------------------------------------------------
+    // SESSION
+    // -------------------------------------------------------------------------
+
+    /**
+     * Chỉ cho phép đồng bộ khi:
+     * - UID trong session đúng với UID yêu cầu.
+     * - Firebase Auth của session vẫn đăng nhập UID đó.
+     * - Session vẫn là tài khoản đang hoạt động.
+     */
+    private fun isSessionActive(
+        session: AccountSession,
+        uid: String
+    ): Boolean {
+        if (uid.isBlank() || session.uid != uid) {
+            return false
+        }
+
+        if (session.auth.currentUser?.uid != uid) {
+            return false
+        }
+
+        return AccountSessionManager.isActiveSession(
+            session.firebaseApp.name,
+            uid
+        )
+    }
+
+    /**
+     * Lấy session của UID và xác nhận UID đó đang là tài khoản hoạt động.
+     *
+     * Không dùng FirebaseProvider.auth vì ứng dụng hỗ trợ nhiều Firebase session.
+     */
+    private fun getActiveSessionForUid(
+        uid: String
+    ): AccountSession? {
+        if (uid.isBlank()) return null
+
+        val session = AccountSessionManager.getSessionByUid(uid)
+            ?: return null
+
+        return session.takeIf {
+            isSessionActive(it, uid)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // DOSE RULES
+    // -------------------------------------------------------------------------
 
     fun shouldScheduleDose(
         dose: DoseResponseDto
@@ -67,6 +120,10 @@ object MedicationReminderSync {
                 oldDemoPattern.matches(doseId)
     }
 
+    // -------------------------------------------------------------------------
+    // DATE PARSING
+    // -------------------------------------------------------------------------
+
     fun parseIsoToMillis(
         isoString: String
     ): Long {
@@ -82,8 +139,7 @@ object MedicationReminderSync {
 
         val offset = match.groupValues[3]
 
-        val normalized =
-            "$dateTime.$milliseconds$offset"
+        val normalized = "$dateTime.$milliseconds$offset"
 
         val format = SimpleDateFormat(
             if (offset.isEmpty()) {
@@ -114,11 +170,44 @@ object MedicationReminderSync {
         }
     }
 
+    // -------------------------------------------------------------------------
+    // DEMO ALARMS
+    // -------------------------------------------------------------------------
+
+    /**
+     * Chỉ xóa báo thức mẫu của UID đang hoạt động.
+     */
     fun clearDemoAlarms(
         context: Context,
         uid: String
     ): Int {
-        if (uid.isBlank()) return 0
+        val session = getActiveSessionForUid(uid)
+            ?: run {
+                Log.w(
+                    TAG,
+                    "Không xóa báo thức mẫu vì session không hoạt động. uid=$uid"
+                )
+                return 0
+            }
+
+        return clearDemoAlarms(
+            context = context,
+            session = session
+        )
+    }
+
+    /**
+     * Phiên bản nhận session để tránh lấy nhầm tài khoản.
+     */
+    private fun clearDemoAlarms(
+        context: Context,
+        session: AccountSession
+    ): Int {
+        val uid = session.uid
+
+        if (!isSessionActive(session, uid)) {
+            return 0
+        }
 
         val demoIds = MedicationAlarmScheduler
             .getScheduledDosesForUid(
@@ -129,32 +218,55 @@ object MedicationReminderSync {
                 isDemoDoseId(it)
             }
 
+        var cancelledCount = 0
+
         demoIds.forEach { doseId ->
+
+            // Kiểm tra lại trước từng thao tác.
+            if (!isSessionActive(session, uid)) {
+                Log.w(
+                    TAG,
+                    "Session thay đổi khi xóa báo thức mẫu. uid=$uid"
+                )
+                return@forEach
+            }
+
             MedicationAlarmScheduler.cancel(
                 context,
+                uid,
                 doseId
             )
 
             NotificationHelper.cancelNotification(
                 context,
+                uid,
                 doseId
             )
+
+            cancelledCount++
         }
 
-        if (demoIds.isNotEmpty()) {
+        if (cancelledCount > 0) {
             Log.d(
                 TAG,
-                "Đã xóa ${demoIds.size} báo thức mẫu."
+                "Đã xóa $cancelledCount báo thức mẫu của UID=$uid."
             )
         }
 
-        return demoIds.size
+        return cancelledCount
     }
 
-    // Tính thời điểm gửi thông báo.
-    //
-    // Lần đầu: giờ uống - số phút nhắc trước.
-    // Nhắc lại: sử dụng nextReminderAt từ Backend.
+    // -------------------------------------------------------------------------
+    // REMINDER TIME
+    // -------------------------------------------------------------------------
+
+    /**
+     * Lần đầu:
+     * giờ uống - số phút nhắc trước.
+     *
+     * Nhắc lại:
+     * sử dụng nextReminderAt từ Backend.
+     */
     private fun calculateReminderTime(
         dose: DoseResponseDto,
         reminderMinutes: Int
@@ -178,8 +290,15 @@ object MedicationReminderSync {
                 reminderMinutes.toLong() * 60_000L
     }
 
-    // Được gọi từ Trang chủ, Lịch uống,
-    // màn nhắc thuốc và đồng bộ nền.
+    // -------------------------------------------------------------------------
+    // SYNC FROM UID
+    // -------------------------------------------------------------------------
+
+    /**
+     * Hàm tương thích với các màn hình hiện tại.
+     *
+     * Chỉ tiếp tục nếu UID truyền vào thuộc session đang hoạt động.
+     */
     suspend fun syncDoses(
         context: Context,
         uid: String,
@@ -187,23 +306,60 @@ object MedicationReminderSync {
         queryStartMillis: Long? = null,
         queryEndMillis: Long? = null
     ) {
-        if (uid.isBlank()) return
+        val session = getActiveSessionForUid(uid)
+            ?: run {
+                Log.w(
+                    TAG,
+                    "Bỏ qua đồng bộ vì UID không có session hoạt động. uid=$uid"
+                )
+                return
+            }
+
+        syncDoses(
+            context = context,
+            session = session,
+            doses = doses,
+            queryStartMillis = queryStartMillis,
+            queryEndMillis = queryEndMillis
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // SYNC WITH EXPLICIT SESSION
+    // -------------------------------------------------------------------------
+
+    /**
+     * Phiên bản chính: mọi request và thao tác báo thức đều gắn với session cụ thể.
+     */
+    suspend fun syncDoses(
+        context: Context,
+        session: AccountSession,
+        doses: List<DoseResponseDto>,
+        queryStartMillis: Long? = null,
+        queryEndMillis: Long? = null
+    ) {
+        val uid = session.uid
+
+        if (!isSessionActive(session, uid)) {
+            Log.w(
+                TAG,
+                "Bỏ qua đồng bộ vì session không còn hoạt động. uid=$uid"
+            )
+            return
+        }
 
         val appContext = context.applicationContext
 
-        // Lấy cấu hình nhắc trước của từng lịch.
+        // Lấy cấu hình nhắc trước của từng lịch bằng đúng session.
         // Không mặc định 0 phút khi API bị lỗi.
         val reminderMinutesBySchedule = try {
             val schedules = ScheduleRepository()
-                .listSchedules()
+                .listSchedules(session)
 
-            if (
-                FirebaseProvider.auth.currentUser?.uid
-                != uid
-            ) {
+            if (!isSessionActive(session, uid)) {
                 Log.w(
                     TAG,
-                    "Tài khoản thay đổi, hủy đồng bộ."
+                    "Session thay đổi sau khi tải danh sách lịch. uid=$uid"
                 )
                 return
             }
@@ -214,7 +370,7 @@ object MedicationReminderSync {
                 Log.d(
                     TAG,
                     "ĐÃ TẢI CẤU HÌNH NHẮC TRƯỚC | " +
-                            "count=${reminders.size}"
+                            "uid=$uid | count=${reminders.size}"
                 )
             }
 
@@ -225,13 +381,20 @@ object MedicationReminderSync {
             Log.e(
                 TAG,
                 "Không tải được cấu hình nhắc trước. " +
-                        "Giữ nguyên báo thức cũ.",
+                        "Giữ nguyên báo thức cũ. uid=$uid",
                 error
             )
             return
         }
 
-        clearDemoAlarms(appContext, uid)
+        if (!isSessionActive(session, uid)) {
+            return
+        }
+
+        clearDemoAlarms(
+            context = appContext,
+            session = session
+        )
 
         val now = System.currentTimeMillis()
 
@@ -246,13 +409,12 @@ object MedicationReminderSync {
 
         for (dose in uniqueDoses) {
 
-            if (
-                FirebaseProvider.auth.currentUser?.uid
-                != uid
-            ) {
+            // Không cho một tác vụ cũ tiếp tục thao tác
+            // sau khi người dùng chuyển tài khoản.
+            if (!isSessionActive(session, uid)) {
                 Log.w(
                     TAG,
-                    "Tài khoản thay đổi khi đặt báo thức."
+                    "Session thay đổi khi đồng bộ liều thuốc. uid=$uid"
                 )
                 return
             }
@@ -267,11 +429,13 @@ object MedicationReminderSync {
 
                 MedicationAlarmScheduler.cancel(
                     appContext,
+                    uid,
                     dose.doseId
                 )
 
                 NotificationHelper.cancelNotification(
                     appContext,
+                    uid,
                     dose.doseId
                 )
 
@@ -290,7 +454,7 @@ object MedicationReminderSync {
                 Log.w(
                     TAG,
                     "Không tìm thấy cấu hình lịch | " +
-                            "scheduleId=${dose.scheduleId}"
+                            "uid=$uid | scheduleId=${dose.scheduleId}"
                 )
 
                 invalidCount++
@@ -305,23 +469,23 @@ object MedicationReminderSync {
                 Log.w(
                     TAG,
                     "Số phút nhắc trước không hợp lệ: " +
-                            reminderMinutes
+                            "$reminderMinutes | uid=$uid"
                 )
 
                 invalidCount++
                 continue
             }
 
-            val triggerMillis =
-                calculateReminderTime(
-                    dose,
-                    reminderMinutes
-                )
+            val triggerMillis = calculateReminderTime(
+                dose,
+                reminderMinutes
+            )
 
             if (triggerMillis <= 0L) {
                 Log.w(
                     TAG,
                     "Không tính được giờ nhắc | " +
+                            "uid=$uid | " +
                             "doseId=${dose.doseId} | " +
                             "scheduledAt=${dose.scheduledAt}"
                 )
@@ -336,25 +500,25 @@ object MedicationReminderSync {
             Log.d(
                 TAG,
                 "TÍNH GIỜ NHẮC | " +
+                        "uid=$uid | " +
                         "doseId=${dose.doseId} | " +
                         "scheduledAt=${dose.scheduledAt} | " +
                         "reminderMinutes=$reminderMinutes | " +
                         "isSnooze=$isSnooze | " +
                         "triggerAt=$triggerMillis | " +
-                        "remainingSeconds=" +
-                        ((triggerMillis - now) / 1000L)
+                        "remainingSeconds=${(triggerMillis - now) / 1000L}"
             )
 
             if (triggerMillis <= now) {
 
                 // Nếu giờ nhắc trước đã qua,
-                // không tự đặt lại báo thức
-                // vào giờ uống ban đầu.
+                // không tự đặt lại báo thức vào giờ uống ban đầu.
                 pastPendingCount++
 
                 Log.d(
                     TAG,
                     "Giờ nhắc đã qua | " +
+                            "uid=$uid | " +
                             "doseId=${dose.doseId} | " +
                             "reminderMinutes=$reminderMinutes"
                 )
@@ -362,8 +526,7 @@ object MedicationReminderSync {
                 continue
             }
 
-            val medicineName =
-                medicineLabel(dose)
+            val medicineName = medicineLabel(dose)
 
             val message = listOf(
                 "Uống ${quantityLabel(dose)}",
@@ -372,13 +535,21 @@ object MedicationReminderSync {
                 it.isNotBlank()
             }.joinToString(". ")
 
+            // Kiểm tra session ngay trước khi đặt báo thức.
+            if (!isSessionActive(session, uid)) {
+                Log.w(
+                    TAG,
+                    "Session thay đổi trước khi đặt báo thức. uid=$uid"
+                )
+                return
+            }
+
             MedicationAlarmScheduler.schedule(
                 context = appContext,
                 uid = uid,
                 doseId = dose.doseId,
                 triggerAtMillis = triggerMillis,
-                title =
-                    "Đến giờ uống thuốc: $medicineName",
+                title = "Đến giờ uống thuốc: $medicineName",
                 message = message,
                 medicineName = medicineName
             )
@@ -388,24 +559,21 @@ object MedicationReminderSync {
             Log.d(
                 TAG,
                 "ĐÃ XỬ LÝ NHẮC THUỐC | " +
+                        "uid=$uid | " +
                         "doseId=${dose.doseId} | " +
                         "minutesBefore=$reminderMinutes | " +
                         "isSnooze=$isSnooze"
             )
         }
 
-        // Không xóa báo thức chỉ vì chúng
-        // không nằm trong kết quả API hiện tại.
-        //
-        // Trang chủ và màn Lịch uống có thể
-        // chỉ tải dữ liệu của một ngày.
-        //
-        // Khi Backend xác nhận liều không còn
-        // PENDING, báo thức được hủy ở trên.
+        // Không xóa báo thức chỉ vì chúng không nằm trong kết quả API hiện tại.
+        // Trang chủ và màn Lịch uống có thể chỉ tải dữ liệu của một ngày.
+        // Khi Backend xác nhận liều không còn PENDING, báo thức được hủy ở trên.
 
         Log.d(
             TAG,
             "ĐỒNG BỘ HOÀN TẤT | " +
+                    "uid=$uid | " +
                     "fetched=${uniqueDoses.size} | " +
                     "scheduled=$scheduledCount | " +
                     "cancelled=$cancelledCount | " +
@@ -416,24 +584,58 @@ object MedicationReminderSync {
         )
     }
 
+    // -------------------------------------------------------------------------
+    // BACKGROUND RESYNC
+    // -------------------------------------------------------------------------
+
+    /**
+     * Hàm tương thích với nơi gọi hiện tại, ví dụ MedicationBootReceiver.
+     */
     fun triggerBackgroundResync(
         context: Context,
         uid: String
     ) {
-        if (uid.isBlank()) return
+        val session = getActiveSessionForUid(uid)
+            ?: run {
+                Log.w(
+                    TAG,
+                    "Bỏ qua đồng bộ nền vì UID không có session hoạt động. uid=$uid"
+                )
+                return
+            }
+
+        triggerBackgroundResync(
+            context = context,
+            session = session
+        )
+    }
+
+    /**
+     * Phiên bản chính nhận session cụ thể.
+     */
+    fun triggerBackgroundResync(
+        context: Context,
+        session: AccountSession
+    ) {
+        val uid = session.uid
+
+        if (!isSessionActive(session, uid)) {
+            Log.w(
+                TAG,
+                "Không bắt đầu đồng bộ nền vì session không hoạt động. uid=$uid"
+            )
+            return
+        }
 
         val appContext = context.applicationContext
 
         scope.launch {
             syncMutex.withLock {
 
-                val currentUid =
-                    FirebaseProvider.auth.currentUser?.uid
-
-                if (currentUid != uid) {
+                if (!isSessionActive(session, uid)) {
                     Log.w(
                         TAG,
-                        "Tài khoản đã thay đổi, bỏ qua."
+                        "Session đã thay đổi trước khi đồng bộ nền. uid=$uid"
                     )
                     return@withLock
                 }
@@ -463,40 +665,53 @@ object MedicationReminderSync {
                 Log.d(
                     TAG,
                     "BẮT ĐẦU ĐỒNG BỘ BÁO THỨC | " +
-                            "today=$today | " +
-                            "tomorrow=$tomorrow"
+                            "uid=$uid | " +
+                            "today=$today | tomorrow=$tomorrow"
                 )
 
-                // Ưu tiên tải các liều hôm nay.
-                // Thử lại khi API lỗi hoặc trả về rỗng.
+                // -------------------------------------------------------------
+                // 1. Ưu tiên tải các liều hôm nay.
+                // -------------------------------------------------------------
 
                 var todaySynced = false
 
                 for (attempt in 1..3) {
 
-                    if (
-                        FirebaseProvider.auth.currentUser?.uid
-                        != uid
-                    ) {
+                    if (!isSessionActive(session, uid)) {
+                        Log.w(
+                            TAG,
+                            "Session thay đổi khi tải liều hôm nay. uid=$uid"
+                        )
                         return@withLock
                     }
 
                     try {
-                        val todayDoses =
-                            repository.listDoses(today)
+                        val todayDoses = repository.listDoses(
+                            today,
+                            session
+                        )
+
+                        if (!isSessionActive(session, uid)) {
+                            return@withLock
+                        }
 
                         Log.d(
                             TAG,
                             "TẢI LIỀU HÔM NAY | " +
+                                    "uid=$uid | " +
                                     "attempt=$attempt | " +
                                     "count=${todayDoses.size}"
                         )
 
                         syncDoses(
                             context = appContext,
-                            uid = uid,
+                            session = session,
                             doses = todayDoses
                         )
+
+                        if (!isSessionActive(session, uid)) {
+                            return@withLock
+                        }
 
                         if (todayDoses.isNotEmpty()) {
                             todaySynced = true
@@ -507,16 +722,14 @@ object MedicationReminderSync {
                             todaySynced = true
                         }
 
-                    } catch (
-                        cancelled: CancellationException
-                    ) {
+                    } catch (cancelled: CancellationException) {
                         throw cancelled
 
                     } catch (error: Exception) {
                         Log.e(
                             TAG,
                             "Đồng bộ hôm nay lỗi | " +
-                                    "attempt=$attempt",
+                                    "uid=$uid | attempt=$attempt",
                             error
                         )
                     }
@@ -530,59 +743,113 @@ object MedicationReminderSync {
                     Log.w(
                         TAG,
                         "Không tải được liều hôm nay. " +
-                                "Giữ nguyên báo thức."
+                                "Giữ nguyên báo thức. uid=$uid"
                     )
                 }
 
-                if (
-                    FirebaseProvider.auth.currentUser?.uid
-                    != uid
-                ) {
+                if (!isSessionActive(session, uid)) {
                     return@withLock
                 }
 
-                // Đồng bộ ngày mai riêng.
-                // Lỗi ngày mai không làm mất
-                // báo thức của ngày hôm nay.
+                // -------------------------------------------------------------
+                // 2. Đồng bộ ngày mai riêng.
+                // -------------------------------------------------------------
 
                 try {
-                    val tomorrowDoses =
-                        repository.listDoses(tomorrow)
+                    val tomorrowDoses = repository.listDoses(
+                        tomorrow,
+                        session
+                    )
+
+                    if (!isSessionActive(session, uid)) {
+                        return@withLock
+                    }
 
                     syncDoses(
                         context = appContext,
-                        uid = uid,
+                        session = session,
                         doses = tomorrowDoses
                     )
 
                     Log.d(
                         TAG,
                         "ĐỒNG BỘ NGÀY MAI | " +
-                                "count=${tomorrowDoses.size}"
+                                "uid=$uid | count=${tomorrowDoses.size}"
                     )
 
-                } catch (
-                    cancelled: CancellationException
-                ) {
+                } catch (cancelled: CancellationException) {
                     throw cancelled
 
                 } catch (error: Exception) {
                     Log.e(
                         TAG,
                         "Không đồng bộ được ngày mai. " +
-                                "Giữ nguyên báo thức.",
+                                "Giữ nguyên báo thức. uid=$uid",
                         error
                     )
                 }
 
                 Log.d(
                     TAG,
-                    "KẾT THÚC ĐỒNG BỘ BÁO THỨC"
+                    "KẾT THÚC ĐỒNG BỘ BÁO THỨC | uid=$uid"
                 )
             }
         }
     }
 
+    // -------------------------------------------------------------------------
+    // DOSE ACTION
+    // -------------------------------------------------------------------------
+
+    /**
+     * Phiên bản chính: truyền rõ UID của liều thuốc.
+     */
+    fun onDoseAction(
+        context: Context,
+        uid: String,
+        doseId: String,
+        action: DoseActionDto? = null
+    ) {
+        if (uid.isBlank() || doseId.isBlank()) return
+
+        val session = getActiveSessionForUid(uid)
+            ?: run {
+                Log.w(
+                    TAG,
+                    "Không hủy nhắc thuốc vì session không hoạt động. uid=$uid"
+                )
+                return
+            }
+
+        if (!isSessionActive(session, uid)) {
+            return
+        }
+
+        MedicationAlarmScheduler.cancel(
+            context,
+            uid,
+            doseId
+        )
+
+        NotificationHelper.cancelNotification(
+            context,
+            uid,
+            doseId
+        )
+
+        Log.d(
+            TAG,
+            "Đã hủy nhắc sau thao tác | " +
+                    "uid=$uid | doseId=$doseId | action=$action"
+        )
+    }
+
+    /**
+     * Tương thích với nơi gọi cũ chưa truyền UID.
+     *
+     * Chỉ xử lý theo UID của session đang hoạt động.
+     */
+    @Deprecated("Use onDoseAction(context, uid, doseId, action)")
     fun onDoseAction(
         context: Context,
         doseId: String,
@@ -590,25 +857,27 @@ object MedicationReminderSync {
     ) {
         if (doseId.isBlank()) return
 
-        MedicationAlarmScheduler.cancel(
-            context,
-            doseId
-        )
+        val session = AccountSessionManager.getActiveSession()
+        val uid = session.auth.currentUser?.uid
+            ?: return
 
-        NotificationHelper.cancelNotification(
-            context,
-            doseId
-        )
-
-        Log.d(
-            TAG,
-            "Đã hủy nhắc sau thao tác: " +
-                    "doseId=$doseId, action=$action"
+        onDoseAction(
+            context = context,
+            uid = uid,
+            doseId = doseId,
+            action = action
         )
     }
 
-    // Giữ hàm cũ để không ảnh hưởng
-    // những nơi đang gọi trực tiếp.
+    // -------------------------------------------------------------------------
+    // RAW DOSE SCHEDULING
+    // -------------------------------------------------------------------------
+
+    /**
+     * Giữ hàm cũ để không ảnh hưởng các nơi đang gọi trực tiếp.
+     *
+     * Chỉ đặt báo thức nếu UID vẫn là session đang hoạt động.
+     */
     fun scheduleRawDose(
         context: Context,
         uid: String,
@@ -622,9 +891,21 @@ object MedicationReminderSync {
             uid.isBlank() ||
             doseId.isBlank() ||
             isDemoDoseId(doseId) ||
-            scheduledAtMillis <=
-            System.currentTimeMillis()
+            scheduledAtMillis <= System.currentTimeMillis()
         ) {
+            return
+        }
+
+        val session = getActiveSessionForUid(uid)
+            ?: run {
+                Log.w(
+                    TAG,
+                    "Không đặt báo thức vì session không hoạt động. uid=$uid"
+                )
+                return
+            }
+
+        if (!isSessionActive(session, uid)) {
             return
         }
 
@@ -639,14 +920,16 @@ object MedicationReminderSync {
             context = context,
             uid = uid,
             doseId = doseId,
-            triggerAtMillis =
-                scheduledAtMillis,
-            title =
-                "Đến giờ uống thuốc: $medicineName",
+            triggerAtMillis = scheduledAtMillis,
+            title = "Đến giờ uống thuốc: $medicineName",
             message = message,
             medicineName = medicineName
         )
     }
+
+    // -------------------------------------------------------------------------
+    // DISPLAY HELPERS
+    // -------------------------------------------------------------------------
 
     private fun quantityLabel(
         dose: DoseResponseDto
@@ -676,9 +959,7 @@ object MedicationReminderSync {
     ): String {
         val snapshot = dose.medicineSnapshot
 
-        val strength = if (
-            snapshot.strength.isBlank()
-        ) {
+        val strength = if (snapshot.strength.isBlank()) {
             ""
         } else {
             listOf(

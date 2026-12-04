@@ -195,6 +195,22 @@ fun FamilyInviteDetailScreen(
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
+            if (!com.example.project_lttbd.data.model.UserProfileManager.canJoinByInvitationCode) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFFFF3CD),
+                    border = BorderStroke(1.dp, Color(0xFFFFEEBA)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Chế độ sử dụng hiện tại (Chỉ người chăm sóc) không hỗ trợ tham gia liên kết bằng mã lời mời. Vui lòng chuyển sang Chế độ Người uống thuốc hoặc Kết hợp trong Cài đặt tài khoản nếu bạn muốn tham gia liên kết.",
+                        fontSize = 13.sp,
+                        color = Color(0xFF856404),
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
             Text(
                 text = "Kết nối người chăm sóc",
                 fontSize = 25.sp,
@@ -482,7 +498,8 @@ fun FamilyInviteDetailScreen(
                 },
                 enabled = agreed &&
                     inviteCode.length == 32 &&
-                    !isAccepting,
+                    !isAccepting &&
+                    com.example.project_lttbd.data.model.UserProfileManager.canJoinByInvitationCode,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp)

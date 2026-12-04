@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -24,6 +25,8 @@ object MedicationAlarmScheduler {
 
     private const val PAYLOAD_PREFIX =
         "alarm_payload_"
+
+    private const val DOSES_PREFIX = "doses_"
 
     const val ACTION_MEDICATION_ALARM =
         "com.example.project_lttbd.ACTION_MEDICATION_ALARM"
@@ -50,15 +53,27 @@ object MedicationAlarmScheduler {
         val medicineName: String
     )
 
-    // Chỉ chống đặt lại báo thức trùng trong cùng
-    // một tiến trình. Không thay thế dữ liệu lưu.
     private val scheduledInProcess =
         ConcurrentHashMap<String, String>()
+
+    private fun sha256(value: String): String {
+        return MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
 
     private fun alarmKey(
         uid: String,
         doseId: String
     ): String = "$uid|$doseId"
+
+    private fun payloadKey(
+        uid: String,
+        doseId: String
+    ): String {
+        return PAYLOAD_PREFIX +
+                sha256(alarmKey(uid, doseId))
+    }
 
     private fun alarmSignature(
         alarm: SavedAlarm,
@@ -85,17 +100,12 @@ object MedicationAlarmScheduler {
     fun canScheduleExactAlarms(
         context: Context
     ): Boolean {
-        if (
-            Build.VERSION.SDK_INT >=
-            Build.VERSION_CODES.S
-        ) {
-            val manager =
-                context.getSystemService(
-                    Context.ALARM_SERVICE
-                ) as? AlarmManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val manager = context.getSystemService(
+                Context.ALARM_SERVICE
+            ) as? AlarmManager
 
-            return manager
-                ?.canScheduleExactAlarms() == true
+            return manager?.canScheduleExactAlarms() == true
         }
 
         return true
@@ -104,19 +114,13 @@ object MedicationAlarmScheduler {
     fun openExactAlarmSettings(
         context: Context
     ) {
-        if (
-            Build.VERSION.SDK_INT >=
-            Build.VERSION_CODES.S
-        ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             try {
                 val intent = Intent(
                     Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                    Uri.parse(
-                        "package:${context.packageName}"
-                    )
+                    Uri.parse("package:${context.packageName}")
                 ).apply {
-                    flags =
-                        Intent.FLAG_ACTIVITY_NEW_TASK
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
                 }
 
                 context.startActivity(intent)
@@ -130,22 +134,42 @@ object MedicationAlarmScheduler {
         }
     }
 
+    /**
+     * Giữ hàm cũ để tương thích với các nơi đang sử dụng.
+     * Không dùng hàm này cho luồng mới vì doseId có thể trùng
+     * giữa các tài khoản.
+     */
     fun requestCodeForDose(
         doseId: String
     ): Int {
-        val hash = doseId.hashCode()
+        return safeRequestCode(doseId)
+    }
+
+    /**
+     * RequestCode được tạo từ cả UID và doseId.
+     */
+    fun requestCodeForDose(
+        uid: String,
+        doseId: String
+    ): Int {
+        return safeRequestCode(alarmKey(uid, doseId))
+    }
+
+    private fun safeRequestCode(
+        value: String
+    ): Int {
+        val hash = value.hashCode()
 
         return if (hash == Int.MIN_VALUE) {
             0
         } else {
-            Math.abs(hash)
+            kotlin.math.abs(hash)
         }
     }
 
     fun isValidScheduleTime(
         triggerAtMillis: Long,
-        nowMillis: Long =
-            System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis()
     ): Boolean {
         return triggerAtMillis > nowMillis
     }
@@ -154,8 +178,7 @@ object MedicationAlarmScheduler {
         nowMillis: Long,
         snoozeMinutes: Int
     ): Long {
-        return nowMillis +
-                snoozeMinutes * 60_000L
+        return nowMillis + snoozeMinutes * 60_000L
     }
 
     private fun createAlarmIntent(
@@ -168,11 +191,16 @@ object MedicationAlarmScheduler {
         ).apply {
             action = ACTION_MEDICATION_ALARM
 
+            // Phân biệt PendingIntent giữa các tài khoản.
+            data = Uri.parse(
+                "mmra://alarm/${Uri.encode(alarm.uid)}/" +
+                        Uri.encode(alarm.doseId)
+            )
+
             putExtra(EXTRA_UID, alarm.uid)
             putExtra(EXTRA_DOSE_ID, alarm.doseId)
             putExtra(EXTRA_TITLE, alarm.title)
             putExtra(EXTRA_MESSAGE, alarm.message)
-
             putExtra(
                 EXTRA_MEDICINE_NAME,
                 alarm.medicineName
@@ -186,7 +214,10 @@ object MedicationAlarmScheduler {
     ): PendingIntent {
         return PendingIntent.getBroadcast(
             context,
-            requestCodeForDose(alarm.doseId),
+            requestCodeForDose(
+                alarm.uid,
+                alarm.doseId
+            ),
             createAlarmIntent(context, alarm),
             PendingIntent.FLAG_UPDATE_CURRENT or
                     PendingIntent.FLAG_IMMUTABLE
@@ -202,18 +233,20 @@ object MedicationAlarmScheduler {
         title: String,
         message: String,
         medicineName: String = "",
-        nowMillis: Long =
-            System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis()
     ) {
+        require(snoozeMinutes in setOf(5, 10, 15, 30)) {
+            "Thời gian nhắc lại không hợp lệ."
+        }
+
         schedule(
             context = context,
             uid = uid,
             doseId = doseId,
-            triggerAtMillis =
-                computeSnoozeTriggerMillis(
-                    nowMillis,
-                    snoozeMinutes
-                ),
+            triggerAtMillis = computeSnoozeTriggerMillis(
+                nowMillis,
+                snoozeMinutes
+            ),
             title = title,
             message = message,
             medicineName = medicineName
@@ -271,29 +304,28 @@ object MedicationAlarmScheduler {
             Log.d(
                 TAG,
                 "Bỏ qua báo thức quá hạn: " +
+                        "uid=${alarm.uid}, " +
                         "doseId=${alarm.doseId}, " +
                         "time=${formatTime(alarm.triggerAtMillis)}"
             )
             return false
         }
 
-        if (
-            demoDosePattern.matches(alarm.doseId)
-        ) {
-            cancel(context, alarm.doseId)
+        if (demoDosePattern.matches(alarm.doseId)) {
+            cancel(
+                context,
+                alarm.uid,
+                alarm.doseId
+            )
             return false
         }
 
-        val manager =
-            context.getSystemService(
-                Context.ALARM_SERVICE
-            ) as? AlarmManager ?: run {
-                Log.e(
-                    TAG,
-                    "Không tìm thấy AlarmManager."
-                )
-                return false
-            }
+        val manager = context.getSystemService(
+            Context.ALARM_SERVICE
+        ) as? AlarmManager ?: run {
+            Log.e(TAG, "Không tìm thấy AlarmManager.")
+            return false
+        }
 
         val exact = canScheduleExactAlarms(context)
 
@@ -307,18 +339,23 @@ object MedicationAlarmScheduler {
             exact
         )
 
+        if (!force && scheduledInProcess[key] == signature) {
+            Log.d(
+                TAG,
+                "Bỏ qua báo thức trùng trong tiến trình: " +
+                        "uid=${alarm.uid}, doseId=${alarm.doseId}"
+            )
+            return true
+        }
+
         return try {
-            val pendingIntent =
-                createPendingIntent(
-                    context,
-                    alarm
-                )
+            val pendingIntent = createPendingIntent(
+                context,
+                alarm
+            )
 
             if (exact) {
-                if (
-                    Build.VERSION.SDK_INT >=
-                    Build.VERSION_CODES.M
-                ) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     manager.setExactAndAllowWhileIdle(
                         AlarmManager.RTC_WAKEUP,
                         alarm.triggerAtMillis,
@@ -332,10 +369,7 @@ object MedicationAlarmScheduler {
                     )
                 }
             } else {
-                if (
-                    Build.VERSION.SDK_INT >=
-                    Build.VERSION_CODES.M
-                ) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     manager.setAndAllowWhileIdle(
                         AlarmManager.RTC_WAKEUP,
                         alarm.triggerAtMillis,
@@ -364,6 +398,7 @@ object MedicationAlarmScheduler {
             Log.d(
                 TAG,
                 "ĐẶT BÁO THỨC THÀNH CÔNG | " +
+                        "uid=${alarm.uid} | " +
                         "doseId=${alarm.doseId} | " +
                         "time=${formatTime(alarm.triggerAtMillis)} | " +
                         "exact=$exact | " +
@@ -378,7 +413,7 @@ object MedicationAlarmScheduler {
             Log.e(
                 TAG,
                 "ĐẶT BÁO THỨC THẤT BẠI: " +
-                        "doseId=${alarm.doseId}",
+                        "uid=${alarm.uid}, doseId=${alarm.doseId}",
                 error
             )
 
@@ -386,34 +421,40 @@ object MedicationAlarmScheduler {
         }
     }
 
+    /**
+     * Hủy đúng báo thức của một tài khoản.
+     */
     @Synchronized
     fun cancel(
         context: Context,
+        uid: String,
         doseId: String
     ) {
-        if (doseId.isBlank()) return
+        if (uid.isBlank() || doseId.isBlank()) return
 
         try {
-            val manager =
-                context.getSystemService(
-                    Context.ALARM_SERVICE
-                ) as? AlarmManager
+            val manager = context.getSystemService(
+                Context.ALARM_SERVICE
+            ) as? AlarmManager
 
-            val intent = Intent(
+            val identityIntent = Intent(
                 context,
                 MedicationAlarmReceiver::class.java
             ).apply {
                 action = ACTION_MEDICATION_ALARM
+                data = Uri.parse(
+                    "mmra://alarm/${Uri.encode(uid)}/" +
+                            Uri.encode(doseId)
+                )
             }
 
-            val pendingIntent =
-                PendingIntent.getBroadcast(
-                    context,
-                    requestCodeForDose(doseId),
-                    intent,
-                    PendingIntent.FLAG_NO_CREATE or
-                            PendingIntent.FLAG_IMMUTABLE
-                )
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                requestCodeForDose(uid, doseId),
+                identityIntent,
+                PendingIntent.FLAG_NO_CREATE or
+                        PendingIntent.FLAG_IMMUTABLE
+            )
 
             pendingIntent?.let {
                 manager?.cancel(it)
@@ -422,47 +463,81 @@ object MedicationAlarmScheduler {
         } catch (error: Exception) {
             Log.e(
                 TAG,
-                "Lỗi hủy báo thức: $doseId",
+                "Lỗi hủy báo thức: uid=$uid, doseId=$doseId",
                 error
             )
         }
 
         val prefs = getPrefs(context)
 
-        val editor = prefs.edit()
-            .remove(PAYLOAD_PREFIX + doseId)
+        val ids = prefs.getStringSet(
+            DOSES_PREFIX + uid,
+            emptySet()
+        ).orEmpty().toSet()
 
-        prefs.all.keys
-            .filter {
-                it.startsWith("doses_")
-            }
-            .forEach { key ->
-                val ids = prefs.getStringSet(
-                    key,
-                    emptySet()
-                ).orEmpty()
+        prefs.edit()
+            .remove(payloadKey(uid, doseId))
+            .putStringSet(
+                DOSES_PREFIX + uid,
+                ids - doseId
+            )
+            .apply()
 
-                if (doseId in ids) {
-                    editor.putStringSet(
-                        key,
-                        ids - doseId
-                    )
-                }
-            }
-
-        editor.apply()
-
-        scheduledInProcess.keys
-            .filter {
-                it.endsWith("|$doseId")
-            }
-            .forEach {
-                scheduledInProcess.remove(it)
-            }
+        scheduledInProcess.remove(
+            alarmKey(uid, doseId)
+        )
 
         Log.d(
             TAG,
-            "ĐÃ HỦY BÁO THỨC | doseId=$doseId"
+            "ĐÃ HỦY BÁO THỨC | uid=$uid | doseId=$doseId"
+        )
+    }
+
+    /**
+     * Tương thích tạm thời với code cũ.
+     *
+     * Nếu cùng doseId thuộc nhiều tài khoản thì không hủy,
+     * tránh vô tình hủy báo thức của tài khoản khác.
+     */
+    @Deprecated(
+        message = "Hãy sử dụng cancel(context, uid, doseId)."
+    )
+    @Synchronized
+    fun cancel(
+        context: Context,
+        doseId: String
+    ) {
+        if (doseId.isBlank()) return
+
+        val prefs = getPrefs(context)
+
+        val owners = prefs.all.keys
+            .filter { it.startsWith(DOSES_PREFIX) }
+            .flatMap { key ->
+                val uid = key.removePrefix(DOSES_PREFIX)
+
+                prefs.getStringSet(
+                    key,
+                    emptySet()
+                ).orEmpty()
+                    .filter { it == doseId }
+                    .map { uid }
+            }
+            .distinct()
+
+        if (owners.size != 1) {
+            Log.w(
+                TAG,
+                "Không hủy báo thức không có UID hoặc " +
+                        "có nhiều tài khoản cùng doseId=$doseId"
+            )
+            return
+        }
+
+        cancel(
+            context,
+            owners.single(),
+            doseId
         )
     }
 
@@ -477,11 +552,15 @@ object MedicationAlarmScheduler {
             context,
             uid
         ).forEach { doseId ->
-            cancel(context, doseId)
+            cancel(
+                context,
+                uid,
+                doseId
+            )
         }
 
         getPrefs(context).edit()
-            .remove("doses_$uid")
+            .remove(DOSES_PREFIX + uid)
             .apply()
     }
 
@@ -490,13 +569,11 @@ object MedicationAlarmScheduler {
         context: Context,
         uid: String
     ): Set<String> {
-        if (uid.isBlank()) {
-            return emptySet()
-        }
+        if (uid.isBlank()) return emptySet()
 
         return getPrefs(context)
             .getStringSet(
-                "doses_$uid",
+                DOSES_PREFIX + uid,
                 emptySet()
             )
             .orEmpty()
@@ -520,8 +597,7 @@ object MedicationAlarmScheduler {
     fun restoreSavedAlarms(
         context: Context,
         uid: String,
-        nowMillis: Long =
-            System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis()
     ): Int {
         if (uid.isBlank()) return 0
 
@@ -532,9 +608,7 @@ object MedicationAlarmScheduler {
             uid
         ).forEach { doseId ->
 
-            if (
-                !apiDosePattern.matches(doseId)
-            ) {
+            if (!apiDosePattern.matches(doseId)) {
                 return@forEach
             }
 
@@ -550,7 +624,11 @@ object MedicationAlarmScheduler {
                     nowMillis
                 )
             ) {
-                cancel(context, doseId)
+                cancel(
+                    context,
+                    uid,
+                    doseId
+                )
                 return@forEach
             }
 
@@ -567,18 +645,17 @@ object MedicationAlarmScheduler {
 
         Log.d(
             TAG,
-            "Đã khôi phục $restored báo thức."
+            "Đã khôi phục $restored báo thức | uid=$uid"
         )
 
         return restored
     }
 
-    private fun getPrefs(
-        context: Context
-    ) = context.getSharedPreferences(
-        PREFS_NAME,
-        Context.MODE_PRIVATE
-    )
+    private fun getPrefs(context: Context) =
+        context.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE
+        )
 
     private fun saveAlarm(
         context: Context,
@@ -587,7 +664,7 @@ object MedicationAlarmScheduler {
         val prefs = getPrefs(context)
 
         val ids = prefs.getStringSet(
-            "doses_${alarm.uid}",
+            DOSES_PREFIX + alarm.uid,
             emptySet()
         ).orEmpty().toSet()
 
@@ -600,18 +677,15 @@ object MedicationAlarmScheduler {
             )
             .put("title", alarm.title)
             .put("message", alarm.message)
-            .put(
-                "medicineName",
-                alarm.medicineName
-            )
+            .put("medicineName", alarm.medicineName)
 
         prefs.edit()
             .putStringSet(
-                "doses_${alarm.uid}",
+                DOSES_PREFIX + alarm.uid,
                 ids + alarm.doseId
             )
             .putString(
-                PAYLOAD_PREFIX + alarm.doseId,
+                payloadKey(alarm.uid, alarm.doseId),
                 payload.toString()
             )
             .apply()
@@ -622,11 +696,22 @@ object MedicationAlarmScheduler {
         uid: String,
         doseId: String
     ): SavedAlarm? {
-        val text = getPrefs(context)
-            .getString(
-                PAYLOAD_PREFIX + doseId,
-                null
-            ) ?: return null
+        val prefs = getPrefs(context)
+
+        // Đọc định dạng mới trước.
+        val newText = prefs.getString(
+            payloadKey(uid, doseId),
+            null
+        )
+
+        // Đọc định dạng cũ để không làm mất báo thức
+        // đã lưu từ phiên bản ứng dụng trước.
+        val legacyText = prefs.getString(
+            PAYLOAD_PREFIX + doseId,
+            null
+        )
+
+        val text = newText ?: legacyText ?: return null
 
         return runCatching {
             val json = JSONObject(text)

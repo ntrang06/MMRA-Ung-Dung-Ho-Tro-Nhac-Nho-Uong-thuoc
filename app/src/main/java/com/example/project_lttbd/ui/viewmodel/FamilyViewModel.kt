@@ -285,6 +285,11 @@ class FamilyViewModel(
     fun createInvitation(
         onSuccess: ((InvitationResponseDto) -> Unit)? = null
     ) {
+        if (!com.example.project_lttbd.data.model.UserProfileManager.canCreateInvitation) {
+            createInvitationError = "Chế độ sử dụng hiện tại không hỗ trợ tạo lời mời."
+            return
+        }
+
         if (isCreatingInvitation) return
 
         isCreatingInvitation = true
@@ -331,6 +336,11 @@ class FamilyViewModel(
         shareMedicineDetails: Boolean,
         onSuccess: ((String) -> Unit)? = null
     ) {
+        if (!com.example.project_lttbd.data.model.UserProfileManager.canJoinByInvitationCode) {
+            acceptInvitationError = "Chế độ sử dụng hiện tại không hỗ trợ tham gia liên kết bằng mã lời mời."
+            return
+        }
+
         if (isAcceptingInvitation) return
 
         val trimmedCode = code.trim()

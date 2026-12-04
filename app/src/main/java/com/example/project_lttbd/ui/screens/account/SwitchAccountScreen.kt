@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,15 +38,20 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.project_lttbd.R
+import com.example.project_lttbd.data.account.SavedAccount
 import com.example.project_lttbd.data.model.UserProfileManager
 
 @Composable
 fun SwitchAccountScreen(
     modifier: Modifier = Modifier,
+    savedAccounts: List<SavedAccount> = emptyList(),
+    activeAppName: String = "",
     avatarBitmap: Bitmap? = UserProfileManager.currentAvatarBitmap,
     onBackClick: () -> Unit = {},
     onAddAccountClick: () -> Unit = {},
     onCancelClick: () -> Unit = {},
+    onAccountClick: (SavedAccount) -> Unit = {},
+    onRemoveAccountClick: (SavedAccount) -> Unit = {}
 ) {
     val primaryColor = Color(0xFF0F5B51)
     val lightBgColor = Color(0xFFE0F0EC)
@@ -208,6 +214,33 @@ fun SwitchAccountScreen(
                 }
             }
 
+            // Saved Accounts List (Other accounts)
+            val otherAccounts = savedAccounts.filter { it.firebaseAppName != activeAppName }
+            if (otherAccounts.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(
+                    text = "Tài khoản đã lưu khác",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = darkTextColor,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                otherAccounts.forEach { account ->
+                    SavedAccountCard(
+                        account = account,
+                        primaryColor = primaryColor,
+                        lightBgColor = lightBgColor,
+                        darkTextColor = darkTextColor,
+                        subTextColor = subTextColor,
+                        borderColor = borderColor,
+                        onClick = { onAccountClick(account) },
+                        onRemoveClick = { onRemoveAccountClick(account) }
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+            }
+
             Spacer(modifier = Modifier.height(24.dp))
 
             // Primary Outlined Button: Thêm tài khoản / Đăng nhập
@@ -282,6 +315,82 @@ fun SwitchAccountScreen(
             )
 
             Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+fun SavedAccountCard(
+    account: SavedAccount,
+    primaryColor: Color,
+    lightBgColor: Color,
+    darkTextColor: Color,
+    subTextColor: Color,
+    borderColor: Color,
+    onClick: () -> Unit,
+    onRemoveClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = lightBgColor,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Text(
+                        text = account.displayName.take(1).uppercase().ifBlank {
+                            account.email.take(1).uppercase().ifBlank { "?" }
+                        },
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = primaryColor,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(14.dp))
+
+            Column(
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = account.displayName.ifBlank { account.email },
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = darkTextColor,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = account.email,
+                    fontSize = 13.sp,
+                    color = subTextColor,
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            IconButton(onClick = onRemoveClick) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_trash),
+                    contentDescription = "Xóa tài khoản",
+                    tint = Color(0xFFD32F2F),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }

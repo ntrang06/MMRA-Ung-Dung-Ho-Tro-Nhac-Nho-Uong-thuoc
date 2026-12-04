@@ -45,6 +45,49 @@
       "api_key": [
         {
           "current_key": "AIzaSyCdfTDG5s8HVDPu1rhLrSL7_3j_wJlviK4"
+        },
+        {
+          "current_key": "AIzaSyDKLXn8eW_WFZouFLHBt-EmQgiYMHLx4wY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "572045438815-qa8e72nd513ougvlst5kho7lbumateic.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:572045438815:android:a7199d5c69f8feddf0d0ea",
+        "android_client_info": {
+          "package_name": "vn.mmra.medicationmanager"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "572045438815-ac4rhndefqgnnkdgv1p0o290ppe1cjhc.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "vn.mmra.medicationmanager",
+            "certificate_hash": "630b764dfdbfe83d5b6b142cce685cf7432d0793"
+          }
+        },
+        {
+          "client_id": "572045438815-qa8e72nd513ougvlst5kho7lbumateic.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCdfTDG5s8HVDPu1rhLrSL7_3j_wJlviK4"
+        },
+        {
+          "current_key": "AIzaSyDKLXn8eW_WFZouFLHBt-EmQgiYMHLx4wY"
         }
       ],
       "services": {

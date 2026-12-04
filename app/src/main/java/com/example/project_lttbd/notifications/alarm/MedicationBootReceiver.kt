@@ -4,7 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.example.project_lttbd.data.remote.FirebaseProvider
+import com.example.project_lttbd.data.account.AccountSessionManager
 import com.example.project_lttbd.notifications.sync.MedicationReminderSync
 
 class MedicationBootReceiver : BroadcastReceiver() {
@@ -30,18 +30,30 @@ class MedicationBootReceiver : BroadcastReceiver() {
         ): Int {
             if (uid.isBlank()) return 0
 
-            val currentUid =
-                FirebaseProvider.auth.currentUser?.uid
+            val session = AccountSessionManager.getActiveSession()
+            val currentUid = session.auth.currentUser?.uid
 
-            // Chỉ khôi phục báo thức của tài khoản đang đăng nhập.
-            if (currentUid != uid) return 0
+            // Chỉ khôi phục báo thức của session đang hoạt động.
+            if (
+                currentUid != uid ||
+                !AccountSessionManager.isActiveSession(
+                    session.firebaseApp.name,
+                    uid
+                )
+            ) {
+                Log.d(
+                    TAG,
+                    "Không khôi phục báo thức: UID không thuộc session đang hoạt động."
+                )
+                return 0
+            }
 
             MedicationReminderSync.clearDemoAlarms(
                 context = context,
                 uid = uid
             )
 
-            // Đọc báo thức thật đã lưu trên máy.
+            // Đọc và khôi phục các báo thức thật đã lưu trên máy.
             return MedicationAlarmScheduler.restoreSavedAlarms(
                 context = context,
                 uid = uid,
@@ -56,23 +68,25 @@ class MedicationBootReceiver : BroadcastReceiver() {
     ) {
         val action = intent?.action ?: return
 
-        val supported = action == Intent.ACTION_BOOT_COMPLETED ||
-                action == "android.intent.action.QUICKBOOT_POWERON" ||
-                action == "android.intent.action.TIME_SET" ||
-                action == Intent.ACTION_TIMEZONE_CHANGED ||
-                action == Intent.ACTION_DATE_CHANGED ||
-                action == Intent.ACTION_MY_PACKAGE_REPLACED ||
-                action == ACTION_TEST_BOOT
+        val supported =
+            action == Intent.ACTION_BOOT_COMPLETED ||
+                    action == "android.intent.action.QUICKBOOT_POWERON" ||
+                    action == "android.intent.action.TIME_SET" ||
+                    action == Intent.ACTION_TIMEZONE_CHANGED ||
+                    action == Intent.ACTION_DATE_CHANGED ||
+                    action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+                    action == ACTION_TEST_BOOT
 
         if (!supported) return
 
-        Log.d(TAG, "Nhận sự kiện hệ thống: $action. Tiến hành tính toán và đặt lại báo thức...")
+        Log.d(
+            TAG,
+            "Nhận sự kiện hệ thống: $action. Tiến hành khôi phục báo thức..."
+        )
 
         val requestedUid = intent
             .getStringExtra("extra_uid")
-            ?.takeIf {
-                it.isNotBlank()
-            }
+            ?.takeIf { it.isNotBlank() }
 
         val appContext = context.applicationContext ?: context
         val pendingResult = goAsync()
@@ -80,13 +94,19 @@ class MedicationBootReceiver : BroadcastReceiver() {
         Thread(
             {
                 try {
-                    val currentUid =
-                        FirebaseProvider.auth.currentUser?.uid
+                    val session = AccountSessionManager.getActiveSession()
+                    val currentUid = session.auth.currentUser?.uid
 
-                    if (currentUid.isNullOrBlank()) {
+                    if (
+                        currentUid.isNullOrBlank() ||
+                        !AccountSessionManager.isActiveSession(
+                            session.firebaseApp.name,
+                            currentUid
+                        )
+                    ) {
                         Log.d(
                             TAG,
-                            "Chưa đăng nhập, bỏ qua khôi phục báo thức."
+                            "Không có session hợp lệ đang hoạt động, bỏ qua khôi phục."
                         )
                     } else if (
                         requestedUid != null &&
@@ -94,7 +114,7 @@ class MedicationBootReceiver : BroadcastReceiver() {
                     ) {
                         Log.d(
                             TAG,
-                            "Tài khoản yêu cầu không khớp phiên hiện tại."
+                            "UID được yêu cầu không khớp session đang hoạt động."
                         )
                     } else {
                         val count = restoreAlarms(
@@ -104,11 +124,14 @@ class MedicationBootReceiver : BroadcastReceiver() {
 
                         Log.d(
                             TAG,
-                            "Đã khôi phục và tính toán lại $count báo thức đã lưu."
+                            "Đã khôi phục $count báo thức đã lưu cho UID=$currentUid."
                         )
 
-                        // Đồng bộ lại từ Backend nếu có mạng
-                        MedicationReminderSync.triggerBackgroundResync(appContext, currentUid)
+                        // Đồng bộ lại từ Backend nếu có mạng.
+                        MedicationReminderSync.triggerBackgroundResync(
+                            appContext,
+                            currentUid
+                        )
                     }
                 } catch (error: Exception) {
                     Log.e(
