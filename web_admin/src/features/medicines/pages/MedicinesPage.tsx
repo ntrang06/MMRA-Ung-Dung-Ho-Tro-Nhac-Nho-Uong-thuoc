@@ -227,7 +227,7 @@ export function MedicinesPage() {
 
         <div className="medicine-table-scroll">
           <table className="medicine-table">
-            <<colgroup>
+            <colgroup>
                <col style={{ width: "240px" }} />
                <col style={{ width: "260px" }} />
                <col style={{ width: "160px" }} />
