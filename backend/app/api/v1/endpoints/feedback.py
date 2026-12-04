@@ -1,20 +1,27 @@
+import asyncio
+import json
 import logging
 from datetime import datetime, timezone
 from typing import Annotated, Any
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Path, Query, Response, status
+from fastapi import APIRouter, HTTPException, Path, Query, Request, Response, status
+from fastapi.responses import StreamingResponse
+from firebase_admin import auth
 from google.api_core.exceptions import GoogleAPICallError
+from google.cloud import firestore as google_firestore
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.api.deps import AdminUser, AuthenticatedUser
 from app.api.v1.shared import (
     ADMIN_AUDIT_LOGS_COLLECTION,
+    ADMIN_MEMBERS_COLLECTION,
     admin_error,
     admin_unavailable,
     get_firestore_client,
     now_utc,
 )
+from app.core.firebase import get_firebase_app
 
 logger = logging.getLogger(__name__)
 
@@ -161,7 +168,7 @@ def submit_feedback(
             status_code=503,
             detail={
                 "code": "feedback_unavailable",
-                "message": "Ch?a l?u ???c ph?n h?i. Vui l?ng th? l?i.",
+                "message": "Chưa lưu được phản hồi. Vui lòng thử lại.",
             },
         ) from None
 
@@ -272,33 +279,123 @@ def update_feedback_status(
     try:
         db = get_firestore_client()
         ref = db.collection(FEEDBACK_COLLECTION).document(feedback_id)
-        snapshot = ref.get()
-
-        if not snapshot.exists:
-            raise admin_error("feedback_not_found", "Không tìm thấy phản hồi.", 404)
-
-        current_data = snapshot.to_dict() or {}
         updates = {
             "status": payload.status,
             "handledAt": now,
             "handledByUid": admin.uid,
         }
-
-        ref.update(updates)
-
         log_id = uuid4().hex
         audit_ref = db.collection(ADMIN_AUDIT_LOGS_COLLECTION).document(log_id)
-        audit_ref.set({
+        audit_data = {
             "actorUid": admin.uid,
             "action": f"UPDATE_FEEDBACK_STATUS_{payload.status.upper()}",
             "resourceType": FEEDBACK_COLLECTION,
             "resourceId": feedback_id,
             "createdAt": now,
-        })
+            "description": f"Update feedback status · {feedback_id}",
+            "result": "success",
+        }
 
-        merged = {**current_data, **updates}
+        @google_firestore.transactional
+        def update_with_audit(transaction):
+            snapshot = ref.get(transaction=transaction)
+            if not snapshot.exists:
+                raise admin_error("feedback_not_found", "Không tìm thấy phản hồi.", 404)
+            current_data = snapshot.to_dict() or {}
+            transaction.update(ref, updates)
+            transaction.create(audit_ref, audit_data)
+            return {**current_data, **updates}
+
+        merged = update_with_audit(db.transaction())
         return _snapshot_to_feedback(feedback_id, merged)
     except HTTPException:
         raise
     except GoogleAPICallError:
         raise admin_unavailable() from None
+
+
+@admin_router.get(
+    "/stream",
+)
+async def feedback_stream(
+    request: Request,
+    token: Annotated[str | None, Query()] = None,
+):
+    """Admin SSE stream for real-time feedback updates."""
+    response_headers = {
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+        "X-Accel-Buffering": "no",
+    }
+    auth_token = token
+    if not auth_token:
+        auth_header = request.headers.get("authorization")
+        if auth_header and auth_header.lower().startswith("bearer "):
+            auth_token = auth_header[7:].strip()
+
+    if not auth_token:
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "unauthenticated", "message": "Vui lòng đăng nhập lại."},
+        )
+
+    try:
+        firebase_app = get_firebase_app()
+        claims = auth.verify_id_token(auth_token, app=firebase_app, check_revoked=True)
+        uid = claims.get("uid")
+        if not uid:
+            raise HTTPException(
+                status_code=401,
+                detail={"code": "unauthenticated", "message": "Vui lòng đăng nhập lại."},
+            )
+
+        db = get_firestore_client()
+        snapshot = db.collection(ADMIN_MEMBERS_COLLECTION).document(uid).get()
+        data = snapshot.to_dict() if snapshot.exists else None
+        if (
+            not data
+            or data.get("role") not in {"admin", "super_admin"}
+            or data.get("status") != "active"
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "code": "permission_denied",
+                    "message": "Bạn không có quyền thực hiện thao tác này.",
+                },
+            )
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "unauthenticated", "message": "Vui lòng đăng nhập lại."},
+        )
+
+    async def event_generator():
+        yield f"event: connected\ndata: {json.dumps({'status': 'connected'})}\n\n"
+        while True:
+            if await request.is_disconnected():
+                break
+            try:
+                yield f":ping\n\n"
+                db = get_firestore_client()
+                snapshots = list(db.collection(FEEDBACK_COLLECTION).stream())
+                items = []
+                for s in snapshots:
+                    if not getattr(s, "exists", True):
+                        continue
+                    fb_data = s.to_dict() or {}
+                    fb = _snapshot_to_feedback(s.id, fb_data)
+                    items.append(fb.model_dump(mode="json"))
+                items.sort(key=lambda x: x["createdAt"], reverse=True)
+                yield f"event: feedback_update\ndata: {json.dumps({'items': items}, ensure_ascii=False)}\n\n"
+            except Exception as e:
+                logger.error("SSE feedback stream error: %s", type(e).__name__)
+            await asyncio.sleep(5)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers=response_headers,
+    )
