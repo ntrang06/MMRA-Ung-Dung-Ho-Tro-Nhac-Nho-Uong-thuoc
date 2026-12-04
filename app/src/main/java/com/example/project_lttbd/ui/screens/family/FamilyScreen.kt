@@ -118,8 +118,14 @@ fun FamilyScreen(
     val colors = familyColors()
     val members = familyViewModel.members
 
-    var selectedLinkId by remember {
-        mutableStateOf<String?>(null)
+    var selectedLinkId by remember(familyViewModel) {
+        mutableStateOf(
+            familyViewModel.activeDoseLinkId
+                ?: familyViewModel.members.firstOrNull {
+                    it.role == "caregiver"
+                }?.linkId
+                ?: familyViewModel.members.firstOrNull()?.linkId
+        )
     }
 
     var showRevokeDialog by remember {
@@ -132,8 +138,7 @@ fun FamilyScreen(
 
     var hasLoadedMembers by remember(familyViewModel) {
         mutableStateOf(
-            familyViewModel.members.isNotEmpty() &&
-                    familyViewModel.membersError == null
+            familyViewModel.hasLoadedMembers
         )
     }
 
@@ -151,16 +156,20 @@ fun FamilyScreen(
 
     val today = todayDate()
 
-    var selectedDate by remember {
+    var selectedDate by remember(familyViewModel) {
         mutableStateOf(today)
     }
 
-    var requestedLinkId by remember {
-        mutableStateOf<String?>(null)
+    var requestedLinkId by remember(familyViewModel) {
+        mutableStateOf(
+            familyViewModel.activeDoseLinkId
+        )
     }
 
-    var requestedDate by remember {
-        mutableStateOf<String?>(null)
+    var requestedDate by remember(familyViewModel) {
+        mutableStateOf(
+            familyViewModel.activeDoseDate
+        )
     }
 
     LaunchedEffect(Unit) {
@@ -199,7 +208,8 @@ fun FamilyScreen(
                 verifiedRevision = revision
             }
         } finally {
-            hasLoadedMembers = true
+            hasLoadedMembers =
+                familyViewModel.hasLoadedMembers
 
             if (verifiedRevision != revision) {
                 isRefreshing = false
@@ -228,6 +238,7 @@ fun FamilyScreen(
 
     val loadingMembers =
         !hasLoadedMembers &&
+                !familyViewModel.hasLoadedMembers &&
                 (
                         familyViewModel.isLoadingMembers ||
                                 verifiedRevision != revision
@@ -242,6 +253,35 @@ fun FamilyScreen(
         verifiedRevision,
         familyViewModel.isLoadingMembers
     ) {
+        val id = selectedLinkId
+
+        if (
+            id != null &&
+            canViewDoses &&
+            !isRefreshing &&
+            familyViewModel.membersError == null &&
+            familyViewModel.hasCachedSharedDoses(
+                id,
+                selectedDate
+            )
+        ) {
+            val alreadyDisplayed =
+                familyViewModel.hasLoadedSharedDoses &&
+                        familyViewModel.activeDoseLinkId == id &&
+                        familyViewModel.activeDoseDate == selectedDate
+
+            if (!alreadyDisplayed) {
+                familyViewModel.loadSharedDoses(
+                    linkId = id,
+                    date = selectedDate,
+                    forceRefresh = false
+                )
+            }
+
+            requestedLinkId = id
+            requestedDate = selectedDate
+        }
+
         if (
             familyViewModel.isLoadingMembers ||
             verifiedRevision != revision
@@ -249,48 +289,67 @@ fun FamilyScreen(
             return@LaunchedEffect
         }
 
-        requestedLinkId = null
-        requestedDate = null
-
-        val id = selectedLinkId
-
         if (
             id != null &&
             canViewDoses &&
             familyViewModel.membersError == null
         ) {
-            familyViewModel.loadSharedDoses(
-                id,
-                selectedDate
-            )
-
             requestedLinkId = id
             requestedDate = selectedDate
+
+            familyViewModel.loadSharedDoses(
+                linkId = id,
+                date = selectedDate,
+                forceRefresh = true
+            )
 
             snapshotFlow {
                 familyViewModel.isLoadingSharedData
             }.first { loading ->
                 !loading
             }
+        } else {
+            requestedLinkId = null
+            requestedDate = null
         }
 
         isRefreshing = false
     }
 
-    val ready =
-        verifiedRevision == revision &&
-                canViewDoses &&
-                !familyViewModel.isLoadingMembers &&
+    val hasDisplayableDoses =
+        canViewDoses &&
+                familyViewModel.hasLoadedSharedDoses &&
                 familyViewModel.membersError == null &&
-                requestedLinkId == selectedLinkId &&
-                requestedDate == selectedDate &&
+                familyViewModel.sharedDataError == null &&
                 familyViewModel.activeDoseLinkId == selectedLinkId &&
-                familyViewModel.activeDoseDate == selectedDate &&
-                !familyViewModel.isLoadingSharedData &&
-                familyViewModel.sharedDataError == null
+                familyViewModel.activeDoseDate == selectedDate
+
+    val hasValidCachedDoses =
+        selectedLinkId?.let { id ->
+            familyViewModel.hasCachedSharedDoses(
+                id,
+                selectedDate
+            )
+        } == true
+
+    val ready =
+        hasDisplayableDoses &&
+                (
+                        hasValidCachedDoses ||
+                                (
+                                        verifiedRevision == revision &&
+                                                !familyViewModel.isLoadingMembers &&
+                                                !familyViewModel.isLoadingSharedData &&
+                                                requestedLinkId == selectedLinkId &&
+                                                requestedDate == selectedDate
+                                        )
+                        )
 
     val loadingDoses =
         canViewDoses &&
+                !ready &&
+                familyViewModel.sharedDataError == null &&
+                familyViewModel.membersError == null &&
                 (
                         verifiedRevision != revision ||
                                 familyViewModel.isLoadingMembers ||
@@ -610,7 +669,10 @@ fun FamilyScreen(
                                             colors = colors,
                                             now = now,
                                             isSendingReminder =
-                                                familyViewModel.isSendingReminder,
+                                                familyViewModel.isSendingReminder ||
+                                                        familyViewModel.isLoadingMembers ||
+                                                        familyViewModel.isLoadingSharedData ||
+                                                        verifiedRevision != revision,
                                             isReminderSent =
                                                 familyViewModel.remindedDoseIds
                                                     .contains(

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.example.project_lttbd.ui.components.MMRAButton
 import com.example.project_lttbd.ui.components.MMRATextField
 import com.example.project_lttbd.ui.theme.MMRATheme
+import com.example.project_lttbd.data.model.AppearancePreferences
 
 @Composable
 fun ManualMedicineScreen(
@@ -83,7 +84,7 @@ fun ManualMedicineScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFFF7FAF9))
+            .background(MaterialTheme.colorScheme.background)
             .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -101,13 +102,13 @@ fun ManualMedicineScreen(
                         contentDescription = "Quay lại"
                     },
                 shape = CircleShape,
-                color = Color(0xFFEEF5F3)
+                color = MaterialTheme.colorScheme.surfaceVariant
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     ManualMedicineIcon(
                         kind = ManualIconKind.BACK,
                         modifier = Modifier.size(20.dp),
-                        color = Color(0xFF102A2A)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -128,7 +129,7 @@ fun ManualMedicineScreen(
                         letterSpacing = 0.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = Color(0xFF102A2A)
+                    color = MaterialTheme.colorScheme.onBackground
                 )
 
                 Text(
@@ -147,7 +148,7 @@ fun ManualMedicineScreen(
                         lineHeight = 19.5.sp,
                         letterSpacing = 0.sp
                     ),
-                    color = Color(0xFF526565)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -159,7 +160,7 @@ fun ManualMedicineScreen(
                 lineHeight = 19.5.sp,
                 letterSpacing = 0.sp
             ),
-            color = Color(0xFF526565)
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         MedicinePhotoField(
@@ -172,8 +173,11 @@ fun ManualMedicineScreen(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            color = Color.White,
-            border = BorderStroke(1.dp, Color(0xFFD7E2DF))
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -260,7 +264,7 @@ fun ManualMedicineScreen(
         Text(
             text = "* Thông tin bắt buộc",
             style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFF526565)
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         Box(
@@ -268,7 +272,11 @@ fun ManualMedicineScreen(
                 .fillMaxWidth()
                 .border(
                     width = 1.dp,
-                    color = Color(0xFFAA5B00),
+                    color = if (AppearancePreferences.isDarkModeEnabled) {
+                        Color(0xFF827253)
+                    } else {
+                        Color(0xFFAA5B00)
+                    },
                     shape = RoundedCornerShape(12.dp)
                 )
         ) {
@@ -318,6 +326,7 @@ fun ManualMedicineScreen(
     }
 }
 
+
 @Composable
 private fun ManualMedicineDropdown(
     label: String,
@@ -331,6 +340,8 @@ private fun ManualMedicineDropdown(
         mutableStateOf(false)
     }
 
+    val colors = MaterialTheme.colorScheme
+
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -343,7 +354,7 @@ private fun ManualMedicineDropdown(
                 letterSpacing = 0.sp,
                 fontWeight = FontWeight.SemiBold
             ),
-            color = Color(0xFF102A2A)
+            color = colors.onSurface
         )
 
         Box {
@@ -351,14 +362,21 @@ private fun ManualMedicineDropdown(
                 onClick = { expanded = true },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFD7E2DF))
+                color = colors.surfaceVariant,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = colors.outlineVariant
+                )
             ) {
                 Row(
                     modifier = Modifier
                         .heightIn(min = 56.dp)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(
+                            horizontal = 12.dp,
+                            vertical = 10.dp
+                        ),
+                    horizontalArrangement =
+                        Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -370,27 +388,35 @@ private fun ManualMedicineDropdown(
                             letterSpacing = 0.sp
                         ),
                         color = if (value.isEmpty()) {
-                            Color(0xFF526565)
+                            colors.onSurfaceVariant
                         } else {
-                            Color(0xFF102A2A)
+                            colors.onSurface
                         }
                     )
 
                     ManualMedicineIcon(
                         kind = ManualIconKind.DOWN,
                         modifier = Modifier.size(18.dp),
-                        color = Color(0xFF526565)
+                        color = colors.onSurfaceVariant
                     )
                 }
             }
 
             DropdownMenu(
                 expanded = expanded,
-                onDismissRequest = { expanded = false }
+                onDismissRequest = {
+                    expanded = false
+                },
+                containerColor = colors.surface
             ) {
                 options.forEach { option ->
                     DropdownMenuItem(
-                        text = { Text(option) },
+                        text = {
+                            Text(
+                                text = option,
+                                color = colors.onSurface
+                            )
+                        },
                         onClick = {
                             onSelect(option)
                             expanded = false
@@ -401,6 +427,7 @@ private fun ManualMedicineDropdown(
         }
     }
 }
+
 
 internal enum class ManualIconKind {
     BACK, CAMERA, DOWN, FORWARD
