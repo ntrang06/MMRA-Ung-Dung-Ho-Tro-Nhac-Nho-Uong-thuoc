@@ -1,3 +1,4 @@
+
 package com.example.project_lttbd.data.model
 
 import android.content.Context
@@ -11,7 +12,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.example.project_lttbd.data.remote.AuthRepository
+import com.example.project_lttbd.data.account.AccountSession
+import com.example.project_lttbd.data.account.AccountSessionManager
 import com.example.project_lttbd.data.remote.UserProfileRepository
 import com.example.project_lttbd.data.remote.dto.UserProfileDto
 import kotlinx.coroutines.CancellationException
@@ -116,12 +118,42 @@ object UserProfileManager {
         tempSelectedUri = null
     }
 
+    private fun isSessionCurrent(
+        session: AccountSession,
+        uid: String,
+        expectedRevision: Long? = null
+    ): Boolean {
+        if (session.uid != uid) return false
+        if (session.auth.currentUser?.uid != uid) return false
+
+        if (
+            !AccountSessionManager.isActiveSession(
+                session.firebaseApp.name,
+                uid
+            )
+        ) {
+            return false
+        }
+
+        if (activeUid != uid) return false
+
+        if (
+            expectedRevision != null &&
+            revision != expectedRevision
+        ) {
+            return false
+        }
+
+        return true
+    }
+
     // Chuyển dữ liệu cũ khi email khớp tài khoản Firebase hiện tại.
     // Ảnh dùng chung trước đây không ghi chủ sở hữu nên cần chọn lại.
     private fun migrateLegacy(
         context: Context,
-        uid: String
+        session: AccountSession
     ) {
+        val uid = session.uid
         val target = prefs(context, uid)
 
         if (target.getBoolean(KEY_READY, false)) return
@@ -131,8 +163,13 @@ object UserProfileManager {
             Context.MODE_PRIVATE
         )
 
-        val authEmail = AuthRepository.currentUser?.email.orEmpty()
-        val savedEmail = legacy.getString(KEY_EMAIL, "").orEmpty()
+        val authEmail = session.auth.currentUser
+            ?.email.orEmpty()
+
+        val savedEmail = legacy
+            .getString(KEY_EMAIL, "")
+            .orEmpty()
+
         val editor = target.edit()
 
         if (
@@ -159,11 +196,7 @@ object UserProfileManager {
                     when (value) {
                         is String -> editor.putString(
                             key,
-                            if (key == KEY_PHONE && '•' in value) {
-                                ""
-                            } else {
-                                value
-                            }
+                            if (key == KEY_PHONE && '•' in value) "" else value
                         )
 
                         is Boolean -> editor.putBoolean(key, value)
@@ -175,26 +208,32 @@ object UserProfileManager {
         editor.putBoolean(KEY_READY, true).apply()
     }
 
-    private fun bindCurrentAccount(context: Context): Boolean {
-        val user = AuthRepository.currentUser
+    private fun bindCurrentAccount(
+        context: Context
+    ): Boolean {
+        val session = AccountSessionManager.getActiveSession()
+        val user = session.auth.currentUser
+        val uid = user?.uid
 
-        if (initialized && activeUid == user?.uid) {
+        if (initialized && activeUid == uid) {
             return false
         }
 
         loadJob?.cancel()
         revision++
 
-        activeUid = user?.uid
+        activeUid = uid
         initialized = true
 
         resetMemory()
 
-        if (user == null) return true
+        if (user == null || uid.isNullOrBlank()) {
+            return true
+        }
 
-        migrateLegacy(context, user.uid)
+        migrateLegacy(context, session)
 
-        val saved = prefs(context, user.uid)
+        val saved = prefs(context, uid)
 
         name = saved.getString(
             KEY_NAME,
@@ -226,7 +265,7 @@ object UserProfileManager {
         isFamilyAlertEnabled = saved.getBoolean(KEY_FAMILY_ALERTS, true)
         isNotificationsEnabled = saved.getBoolean(KEY_NOTIFICATIONS_ENABLED, true)
 
-        val file = avatarFile(context, user.uid)
+        val file = avatarFile(context, uid)
 
         if (
             saved.getBoolean(KEY_HAS_CUSTOM_AVATAR, false) &&
@@ -243,22 +282,33 @@ object UserProfileManager {
     fun init(context: Context) {
         if (!bindCurrentAccount(context)) return
 
-        val uid = activeUid ?: return
+        val session = AccountSessionManager.getActiveSession()
+        val uid = session.uid
+
+        if (uid.isBlank()) return
+
         val expectedRevision = revision
         val appContext = context.applicationContext
 
         loadJob = scope.launch {
             try {
                 val profile = UserProfileRepository
-                    .getProfile(uid)
+                    .getProfile(session, uid)
                     ?: return@launch
 
                 if (
-                    AuthRepository.currentUid == uid &&
-                    activeUid == uid &&
-                    revision == expectedRevision
+                    isSessionCurrent(
+                        session,
+                        uid,
+                        expectedRevision
+                    )
                 ) {
-                    acceptProfile(appContext, uid, profile)
+                    acceptProfile(
+                        appContext,
+                        uid,
+                        profile,
+                        session
+                    )
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -275,14 +325,17 @@ object UserProfileManager {
     private fun acceptProfile(
         context: Context,
         uid: String,
-        profile: UserProfileDto
+        profile: UserProfileDto,
+        session: AccountSession
     ) {
+        if (!isSessionCurrent(session, uid)) return
+
         name = profile.displayName
             .trim()
             .ifBlank { DEFAULT_NAME }
 
         email = profile.email.ifBlank {
-            AuthRepository.currentUser?.email.orEmpty()
+            session.auth.currentUser?.email.orEmpty()
         }
 
         if (profile.phone.isNotBlank()) {
@@ -314,22 +367,37 @@ object UserProfileManager {
             )
             .apply()
 
-        syncAvatarWithRemoteProfile(context, uid, profile.avatarUrl)
+        syncAvatarWithRemoteProfile(
+            context,
+            uid,
+            profile.avatarUrl,
+            session
+        )
     }
 
     private fun syncAvatarWithRemoteProfile(
         context: Context,
         uid: String,
-        remoteAvatarUrl: String?
+        remoteAvatarUrl: String?,
+        session: AccountSession
     ) {
+        if (!isSessionCurrent(session, uid)) return
+
         val localBitmap = currentAvatarBitmap
-        val normalizedRemote = remoteAvatarUrl?.trim()?.takeIf { it.isNotBlank() }
+        val normalizedRemote = remoteAvatarUrl
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
 
         if (normalizedRemote == null) {
             if (localBitmap != null && hasCustomAvatar(context)) {
                 val encoded = encodeAvatarDataUri(localBitmap)
+
                 if (encoded != null) {
-                    syncAvatarUrlToRemote(uid, encoded)
+                    syncAvatarUrlToRemote(
+                        uid,
+                        encoded,
+                        session
+                    )
                 }
             }
             return
@@ -338,30 +406,54 @@ object UserProfileManager {
         if (localBitmap != null) return
 
         val expectedRevision = revision
+
         scope.launch {
-            val loaded = withContext(Dispatchers.IO) {
-                loadAvatarBitmapFromString(normalizedRemote)
-            }
-            if (
-                loaded != null &&
-                AuthRepository.currentUid == uid &&
-                activeUid == uid &&
-                revision == expectedRevision &&
-                currentAvatarBitmap == null
-            ) {
-                currentAvatarBitmap = loaded
+            try {
+                val loaded = withContext(Dispatchers.IO) {
+                    loadAvatarBitmapFromString(normalizedRemote)
+                }
+
+                if (
+                    loaded != null &&
+                    isSessionCurrent(
+                        session,
+                        uid,
+                        expectedRevision
+                    ) &&
+                    currentAvatarBitmap == null
+                ) {
+                    currentAvatarBitmap = loaded
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(
+                    TAG,
+                    "Chưa tải được ảnh đại diện.",
+                    error
+                )
             }
         }
     }
 
     private fun syncAvatarUrlToRemote(
         uid: String,
-        avatarUrl: String?
+        avatarUrl: String?,
+        session: AccountSession
     ) {
+        val expectedRevision = revision
+
         scope.launch {
             try {
-                if (AuthRepository.currentUid == uid && activeUid == uid) {
+                if (
+                    isSessionCurrent(
+                        session,
+                        uid,
+                        expectedRevision
+                    )
+                ) {
                     UserProfileRepository.updateProfile(
+                        session,
                         uid,
                         mapOf("avatarUrl" to avatarUrl)
                     )
@@ -383,8 +475,11 @@ object UserProfileManager {
             val maxSide = 200
             val width = bitmap.width
             val height = bitmap.height
+
             val scaled = if (width > maxSide || height > maxSide) {
-                val ratio = maxSide.toFloat() / maxOf(width, height).toFloat()
+                val ratio = maxSide.toFloat() /
+                        maxOf(width, height).toFloat()
+
                 Bitmap.createScaledBitmap(
                     bitmap,
                     (width * ratio).toInt().coerceAtLeast(1),
@@ -394,14 +489,18 @@ object UserProfileManager {
             } else {
                 bitmap
             }
+
             val bytes = ByteArrayOutputStream().use { out ->
                 scaled.compress(Bitmap.CompressFormat.JPEG, 75, out)
                 out.toByteArray()
             }
+
             if (scaled !== bitmap) {
                 scaled.recycle()
             }
-            "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+
+            "data:image/jpeg;base64," +
+                    Base64.encodeToString(bytes, Base64.NO_WRAP)
         } catch (error: Exception) {
             Log.w(TAG, "Không thể mã hóa ảnh đại diện.", error)
             null
@@ -410,29 +509,56 @@ object UserProfileManager {
 
     fun decodeAvatarDataUri(value: String?): Bitmap? {
         val raw = value?.trim() ?: return null
-        if (!raw.startsWith("data:image/", ignoreCase = true)) return null
+
+        if (!raw.startsWith("data:image/", ignoreCase = true)) {
+            return null
+        }
+
         val commaIndex = raw.indexOf(',')
-        if (commaIndex <= 0 || commaIndex >= raw.length - 1) return null
+
+        if (commaIndex <= 0 || commaIndex >= raw.length - 1) {
+            return null
+        }
+
         return try {
-            val decodedBytes = Base64.decode(raw.substring(commaIndex + 1), Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size)
+            val decodedBytes = Base64.decode(
+                raw.substring(commaIndex + 1),
+                Base64.DEFAULT
+            )
+
+            BitmapFactory.decodeByteArray(
+                decodedBytes,
+                0,
+                decodedBytes.size
+            )
         } catch (_: Exception) {
             null
         }
     }
 
     fun loadAvatarBitmapFromString(value: String?): Bitmap? {
-        val raw = value?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val raw = value
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: return null
+
         if (raw.startsWith("data:image/", ignoreCase = true)) {
             return decodeAvatarDataUri(raw)
         }
-        if (raw.startsWith("https://", ignoreCase = true) || raw.startsWith("http://", ignoreCase = true)) {
+
+        if (
+            raw.startsWith("https://", ignoreCase = true) ||
+            raw.startsWith("http://", ignoreCase = true)
+        ) {
             return try {
-                val connection = (URL(raw).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 8_000
-                    readTimeout = 8_000
-                    doInput = true
-                }
+                val connection = (
+                        URL(raw).openConnection() as HttpURLConnection
+                        ).apply {
+                        connectTimeout = 8_000
+                        readTimeout = 8_000
+                        doInput = true
+                    }
+
                 try {
                     if (connection.responseCode in 200..299) {
                         connection.inputStream.use { stream ->
@@ -448,6 +574,7 @@ object UserProfileManager {
                 null
             }
         }
+
         return null
     }
 
@@ -456,8 +583,33 @@ object UserProfileManager {
         uid: String,
         profile: UserProfileDto
     ) {
-        check(AuthRepository.currentUid == uid) {
+        val session = AccountSessionManager.getActiveSession()
+
+        applyProfile(
+            context,
+            session,
+            uid,
+            profile
+        )
+    }
+
+    fun applyProfile(
+        context: Context,
+        session: AccountSession,
+        uid: String,
+        profile: UserProfileDto
+    ) {
+        check(session.auth.currentUser?.uid == uid) {
             "Tài khoản đã thay đổi. Vui lòng đăng nhập lại."
+        }
+
+        check(
+            AccountSessionManager.isActiveSession(
+                session.firebaseApp.name,
+                uid
+            )
+        ) {
+            "Tài khoản không còn là phiên hoạt động."
         }
 
         bindCurrentAccount(context)
@@ -468,7 +620,8 @@ object UserProfileManager {
         acceptProfile(
             context.applicationContext,
             uid,
-            profile
+            profile,
+            session
         )
     }
 
@@ -490,9 +643,9 @@ object UserProfileManager {
             .apply()
     }
 
-    @Suppress("UNUSED_PARAMETER")
     fun isLoggedIn(context: Context): Boolean =
-        AuthRepository.currentUser != null
+        AccountSessionManager.getActiveSession()
+            .auth.currentUser != null
 
     fun setLoggedIn(
         context: Context,
@@ -535,9 +688,16 @@ object UserProfileManager {
     }
 
     fun saveProfileInfo(context: Context) {
+        val session = AccountSessionManager.getActiveSession()
         val uid = activeUid ?: return
 
-        if (AuthRepository.currentUid != uid) {
+        if (
+            session.auth.currentUser?.uid != uid ||
+            !AccountSessionManager.isActiveSession(
+                session.firebaseApp.name,
+                uid
+            )
+        ) {
             bindCurrentAccount(context)
             return
         }
@@ -547,8 +707,8 @@ object UserProfileManager {
 
         persistLocal(context, uid)
 
-        // Chụp dữ liệu ngay để tác vụ chạy sau
-        // không đọc nhầm thông tin của tài khoản mới.
+        // Chụp dữ liệu và phiên ngay lúc lưu.
+        // Tác vụ không được phép dùng phiên của tài khoản khác.
         val updates = mapOf(
             "displayName" to name,
             "email" to email,
@@ -560,11 +720,14 @@ object UserProfileManager {
         scope.launch {
             try {
                 if (
-                    AuthRepository.currentUid == uid &&
-                    activeUid == uid &&
-                    revision == expectedRevision
+                    isSessionCurrent(
+                        session,
+                        uid,
+                        expectedRevision
+                    )
                 ) {
                     UserProfileRepository.updateProfile(
+                        session,
                         uid,
                         updates
                     )
@@ -598,7 +761,19 @@ object UserProfileManager {
     ): Boolean {
         bindCurrentAccount(context)
 
-        val uid = activeUid ?: return false
+        val session = AccountSessionManager.getActiveSession()
+        val uid = session.uid
+
+        if (
+            uid.isBlank() ||
+            session.auth.currentUser?.uid != uid ||
+            !AccountSessionManager.isActiveSession(
+                session.firebaseApp.name,
+                uid
+            )
+        ) {
+            return false
+        }
 
         return try {
             val file = avatarFile(context, uid)
@@ -629,8 +804,13 @@ object UserProfileManager {
             tempSelectedUri = null
 
             val encoded = encodeAvatarDataUri(bitmap)
+
             if (encoded != null) {
-                syncAvatarUrlToRemote(uid, encoded)
+                syncAvatarUrlToRemote(
+                    uid,
+                    encoded,
+                    session
+                )
             }
 
             true
@@ -647,7 +827,19 @@ object UserProfileManager {
     fun deleteAvatar(context: Context): Boolean {
         bindCurrentAccount(context)
 
-        val uid = activeUid ?: return false
+        val session = AccountSessionManager.getActiveSession()
+        val uid = session.uid
+
+        if (
+            uid.isBlank() ||
+            session.auth.currentUser?.uid != uid ||
+            !AccountSessionManager.isActiveSession(
+                session.firebaseApp.name,
+                uid
+            )
+        ) {
+            return false
+        }
 
         return try {
             val file = avatarFile(context, uid)
@@ -662,7 +854,11 @@ object UserProfileManager {
             tempCapturedBitmap = null
             tempSelectedUri = null
 
-            syncAvatarUrlToRemote(uid, null)
+            syncAvatarUrlToRemote(
+                uid,
+                null,
+                session
+            )
 
             true
         } catch (error: Exception) {
