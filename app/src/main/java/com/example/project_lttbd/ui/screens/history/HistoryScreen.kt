@@ -513,7 +513,11 @@ fun HistoryScreen(
                                 .weight(1f)
                                 .fillMaxHeight(),
                             shape = RoundedCornerShape(18.dp),
-                            color = Color(0xFFFFF1D6)
+                            color = if (AppearancePreferences.isDarkModeEnabled) {
+                                Color(0xFF3C4334)
+                            } else {
+                                Color(0xFFFFF1D6)
+                            }
                         ) {
                             Column(
                                 Modifier.padding(12.dp),
@@ -524,12 +528,16 @@ fun HistoryScreen(
                                     "$streak ngày",
                                     fontSize = 23.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFAA5B00)
+                                    color = if (AppearancePreferences.isDarkModeEnabled) {
+                                        Color(0xFFFFD18A)
+                                    } else {
+                                        Color(0xFFAA5B00)
+                                    }
                                 )
                                 Text(
                                     "Chuỗi đúng lịch",
                                     fontSize = 12.sp,
-                                    color = historyMuted
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -909,8 +917,11 @@ private fun HistoryCalendar(
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFD7E2DF))
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant
+        )
     ) {
         Column(
             Modifier.fillMaxWidth().padding(10.dp),
@@ -933,14 +944,14 @@ private fun HistoryCalendar(
                         color = historyGreen
                     )
                 }
-
                 Text(
                     "Tháng ${calendar.get(Calendar.MONTH) + 1}, " +
                             "${calendar.get(Calendar.YEAR)}",
                     Modifier.weight(1f),
                     fontSize = 14.sp,
                     textAlign = TextAlign.Center,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 IconButton(
@@ -995,6 +1006,53 @@ private fun HistoryCalendar(
                             } else {
                                 null
                             }
+                            val isDark = AppearancePreferences.isDarkModeEnabled
+
+                            val dayBackground = if (isDark) {
+                                when (mood) {
+                                    HistoryStatus.ON_TIME,
+                                    HistoryStatus.EARLY,
+                                    HistoryStatus.TAKEN -> Color(0xFF294D39)
+
+                                    HistoryStatus.LATE,
+                                    HistoryStatus.SNOOZED,
+                                    HistoryStatus.UNCONFIRMED -> Color(0xFF51432B)
+
+                                    HistoryStatus.MISSED,
+                                    HistoryStatus.SKIPPED -> Color(0xFF583630)
+
+                                    else -> if (inMonth) {
+                                        MaterialTheme.colorScheme.surface
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    }
+                                }
+                            } else {
+                                mood?.background ?: if (inMonth) {
+                                    Color.White
+                                } else {
+                                    Color(0xFFF4F7F6)
+                                }
+                            }
+
+                            val dayStatusColor = if (isDark) {
+                                when (mood) {
+                                    HistoryStatus.ON_TIME,
+                                    HistoryStatus.EARLY,
+                                    HistoryStatus.TAKEN -> Color(0xFF91D8AC)
+
+                                    HistoryStatus.LATE,
+                                    HistoryStatus.SNOOZED,
+                                    HistoryStatus.UNCONFIRMED -> Color(0xFFFFD18A)
+
+                                    HistoryStatus.MISSED,
+                                    HistoryStatus.SKIPPED -> Color(0xFFFFB4AB)
+
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            } else {
+                                mood?.color ?: MaterialTheme.colorScheme.onSurfaceVariant
+                            }
 
                             Surface(
                                 onClick = {
@@ -1011,12 +1069,7 @@ private fun HistoryCalendar(
                                                     } ?: "")
                                     },
                                 shape = RoundedCornerShape(7.dp),
-                                color = mood?.background
-                                    ?: if (inMonth) {
-                                        Color.White
-                                    } else {
-                                        Color(0xFFF4F7F6)
-                                    },
+                                color = dayBackground,
                                 border = when (date) {
                                     selected -> BorderStroke(
                                         1.5.dp,
@@ -1042,9 +1095,9 @@ private fun HistoryCalendar(
                                         fontSize = 12.sp,
                                         lineHeight = 15.sp,
                                         color = if (inMonth) {
-                                            Color(0xFF102A2A)
+                                            MaterialTheme.colorScheme.onSurface
                                         } else {
-                                            historyMuted
+                                            MaterialTheme.colorScheme.onSurfaceVariant
                                         }
                                     )
 
@@ -1065,7 +1118,7 @@ private fun HistoryCalendar(
                                         },
                                         fontSize = 10.sp,
                                         lineHeight = 12.sp,
-                                        color = mood?.color ?: historyMuted
+                                        color = dayStatusColor
                                     )
                                 }
                             }
@@ -1086,27 +1139,77 @@ private fun HistoryCalendar(
     }
 }
 
+
 @Composable
 private fun HistoryLegend(
     label: String,
     status: HistoryStatus
 ) {
+    val isDark = AppearancePreferences.isDarkModeEnabled
+
+    val background = if (isDark) {
+        when (status) {
+            HistoryStatus.ON_TIME,
+            HistoryStatus.EARLY,
+            HistoryStatus.TAKEN ->
+                Color(0xFF294D39)
+
+            HistoryStatus.LATE,
+            HistoryStatus.SNOOZED,
+            HistoryStatus.UNCONFIRMED ->
+                Color(0xFF51432B)
+
+            HistoryStatus.MISSED,
+            HistoryStatus.SKIPPED ->
+                Color(0xFF583630)
+
+            else ->
+                MaterialTheme.colorScheme.surfaceVariant
+        }
+    } else {
+        status.background
+    }
+
+    val foreground = if (isDark) {
+        when (status) {
+            HistoryStatus.ON_TIME,
+            HistoryStatus.EARLY,
+            HistoryStatus.TAKEN ->
+                Color(0xFF91D8AC)
+
+            HistoryStatus.LATE,
+            HistoryStatus.SNOOZED,
+            HistoryStatus.UNCONFIRMED ->
+                Color(0xFFFFD18A)
+
+            HistoryStatus.MISSED,
+            HistoryStatus.SKIPPED ->
+                Color(0xFFFFB4AB)
+
+            else ->
+                MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    } else {
+        status.color
+    }
+
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = status.background
+        color = background
     ) {
         Text(
-            label,
-            Modifier.padding(
+            text = label,
+            modifier = Modifier.padding(
                 horizontal = 6.dp,
                 vertical = 4.dp
             ),
             fontSize = 10.sp,
             lineHeight = 12.sp,
-            color = status.color
+            color = foreground
         )
     }
 }
+
 
 
 @Composable
@@ -1415,6 +1518,7 @@ private fun historyCardColors(
     }
 }
 
+
 @Composable
 private fun HistoryDoseCard(
     dose: DoseResponseDto,
@@ -1423,23 +1527,78 @@ private fun HistoryDoseCard(
 ) {
     val ui = dose.toScheduleDoseUiModel()
     val status = historyStatus(dose, now)
-    val colors = historyCardColors(dose, status)
+    val cardColors = historyCardColors(dose, status)
+    val theme = MaterialTheme.colorScheme
+    val isDark = AppearancePreferences.isDarkModeEnabled
+
+    val nameColor = theme.onSurface
+    val detailColor = theme.onSurfaceVariant
+
+    val badgeBackground = if (isDark) {
+        when (status) {
+            HistoryStatus.ON_TIME,
+            HistoryStatus.EARLY,
+            HistoryStatus.TAKEN ->
+                Color(0xFF294D39)
+
+            HistoryStatus.LATE,
+            HistoryStatus.SNOOZED,
+            HistoryStatus.UNCONFIRMED ->
+                Color(0xFF51432B)
+
+            HistoryStatus.MISSED,
+            HistoryStatus.SKIPPED ->
+                Color(0xFF583630)
+
+            else -> theme.surfaceVariant
+        }
+    } else {
+        status.background
+    }
+
+    val badgeTextColor = if (isDark) {
+        when (status) {
+            HistoryStatus.ON_TIME,
+            HistoryStatus.EARLY,
+            HistoryStatus.TAKEN ->
+                Color(0xFF91D8AC)
+
+            HistoryStatus.LATE,
+            HistoryStatus.SNOOZED,
+            HistoryStatus.UNCONFIRMED ->
+                Color(0xFFFFD18A)
+
+            HistoryStatus.MISSED,
+            HistoryStatus.SKIPPED ->
+                Color(0xFFFFB4AB)
+
+            else -> theme.onSurfaceVariant
+        }
+    } else {
+        status.color
+    }
 
     Surface(
         onClick = { onClick(dose.doseId) },
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = colors.background,
-        border = BorderStroke(1.dp, colors.border)
+        color = cardColors.background,
+        border = BorderStroke(
+            1.dp,
+            cardColors.border
+        )
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalArrangement =
+                Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = colors.timeBackground
+                color = cardColors.timeBackground
             ) {
                 Column(
                     modifier = Modifier
@@ -1448,109 +1607,63 @@ private fun HistoryDoseCard(
                             horizontal = 10.dp,
                             vertical = 10.dp
                         ),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                    horizontalAlignment =
+                        Alignment.CenterHorizontally,
+                    verticalArrangement =
+                        Arrangement.spacedBy(3.dp)
                 ) {
-                    Canvas(Modifier.size(18.dp)) {
-                        val stroke = 1.8.dp.toPx()
-
-                        when (colors.symbol) {
-                            "✓" -> {
-                                drawLine(
-                                    color = colors.accent,
-                                    start = Offset(size.width * 0.2f, size.height * 0.52f),
-                                    end = Offset(size.width * 0.42f, size.height * 0.73f),
-                                    strokeWidth = stroke,
-                                    cap = StrokeCap.Round
-                                )
-                                drawLine(
-                                    color = colors.accent,
-                                    start = Offset(size.width * 0.42f, size.height * 0.73f),
-                                    end = Offset(size.width * 0.8f, size.height * 0.28f),
-                                    strokeWidth = stroke,
-                                    cap = StrokeCap.Round
-                                )
-                            }
-
-                            "×" -> {
-                                drawLine(
-                                    color = colors.accent,
-                                    start = Offset(size.width * 0.25f, size.height * 0.25f),
-                                    end = Offset(size.width * 0.75f, size.height * 0.75f),
-                                    strokeWidth = stroke,
-                                    cap = StrokeCap.Round
-                                )
-                                drawLine(
-                                    color = colors.accent,
-                                    start = Offset(size.width * 0.75f, size.height * 0.25f),
-                                    end = Offset(size.width * 0.25f, size.height * 0.75f),
-                                    strokeWidth = stroke,
-                                    cap = StrokeCap.Round
-                                )
-                            }
-
-                            else -> {
-                                drawCircle(
-                                    color = colors.accent,
-                                    radius = size.minDimension * 0.34f,
-                                    style = Stroke(width = stroke)
-                                )
-                                drawLine(
-                                    color = colors.accent,
-                                    start = center,
-                                    end = Offset(size.width * 0.5f, size.height * 0.28f),
-                                    strokeWidth = stroke,
-                                    cap = StrokeCap.Round
-                                )
-                                drawLine(
-                                    color = colors.accent,
-                                    start = center,
-                                    end = Offset(size.width * 0.68f, size.height * 0.54f),
-                                    strokeWidth = stroke,
-                                    cap = StrokeCap.Round
-                                )
-                            }
-                        }
-                    }
                     Text(
-                        ui.time,
+                        text = cardColors.symbol,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = cardColors.accent
+                    )
+
+                    Text(
+                        text = ui.time,
                         fontSize = 15.sp,
                         lineHeight = 19.sp,
                         fontWeight = FontWeight.Bold,
-                        color = colors.accent
+                        color = cardColors.accent,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement =
+                    Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    ui.medicineName,
+                    text = ui.medicineName,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
-                    color = Color(0xFF102A2A)
+                    color = nameColor,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
                 )
+
                 Text(
-                    listOf(
+                    text = listOf(
                         ui.quantityText,
                         ui.instruction
-                    ).filter {
-                        it.isNotBlank()
-                    }.joinToString(" • "),
+                    )
+                        .filter { it.isNotBlank() }
+                        .joinToString(" • "),
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
-                    color = historyMuted
+                    color = detailColor
                 )
 
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = status.background
+                    color = badgeBackground
                 ) {
                     Text(
-                        status.label,
+                        text = status.label,
                         modifier = Modifier.padding(
                             horizontal = 8.dp,
                             vertical = 4.dp
@@ -1558,15 +1671,16 @@ private fun HistoryDoseCard(
                         fontSize = 11.sp,
                         lineHeight = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = status.color
+                        color = badgeTextColor
                     )
                 }
 
                 dose.actionAt?.takeIf {
                     dose.status == DoseStatusDto.TAKEN
-                }?.let {
+                }?.let { timestampText ->
                     val timestamp =
-                        MedicationReminderSync.parseIsoToMillis(it)
+                        MedicationReminderSync
+                            .parseIsoToMillis(timestampText)
 
                     if (timestamp > 0L) {
                         val time = SimpleDateFormat(
@@ -1579,48 +1693,24 @@ private fun HistoryDoseCard(
                         }.format(Date(timestamp))
 
                         Text(
-                            "Xác nhận lúc $time",
+                            text = "Xác nhận lúc $time",
                             fontSize = 11.sp,
                             lineHeight = 15.sp,
-                            color = historyMuted
+                            color = detailColor
                         )
                     }
                 }
             }
 
-            Canvas(Modifier.size(14.dp)) {
-                val stroke = 1.7.dp.toPx()
-
-                drawLine(
-                    colors.accent,
-                    Offset(
-                        size.width * 0.35f,
-                        size.height * 0.2f
-                    ),
-                    Offset(
-                        size.width * 0.65f,
-                        size.height * 0.5f
-                    ),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    colors.accent,
-                    Offset(
-                        size.width * 0.65f,
-                        size.height * 0.5f
-                    ),
-                    Offset(
-                        size.width * 0.35f,
-                        size.height * 0.8f
-                    ),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round
-                )
-            }
+            Text(
+                text = "›",
+                fontSize = 26.sp,
+                color = theme.onSurfaceVariant
+            )
         }
     }
 }
+
 
 internal fun historyStreak(
     doses: List<DoseResponseDto>,
